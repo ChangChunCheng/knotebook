@@ -48,7 +48,6 @@ export function SecondaryNotePane({ noteId, onClose }: { noteId: string; onClose
           user={{ id: user.id, name: user.displayName }}
           noteId={noteId}
           noteMaxBytes={config?.noteMaxBytes}
-          maxUploadBytes={config?.maxUploadBytes}
         />
       ) : (
         <p role="status" className="p-4 text-sm text-muted-foreground">
