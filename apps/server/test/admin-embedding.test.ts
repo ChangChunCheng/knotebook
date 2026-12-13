@@ -52,6 +52,8 @@ describe("embedding models through the model CRUD", () => {
     const blocked = await app.inject({ method: "PATCH", url: `/api/admin/ai/models/${m.id}`, cookies, payload: { modelId: "other" } });
     expect(blocked.statusCode).toBe(409);
     expect(blocked.json().error.code).toBe("embedding_model_in_use");
+    const same = await app.inject({ method: "PATCH", url: `/api/admin/ai/models/${m.id}`, cookies, payload: { modelId: "e1b", providerId: m.providerId, displayName: "Same ids" } });
+    expect(same.statusCode).toBe(200);
     const rename = await app.inject({ method: "PATCH", url: `/api/admin/ai/models/${m.id}`, cookies, payload: { displayName: "New name" } });
     expect(rename.statusCode).toBe(200);
   });

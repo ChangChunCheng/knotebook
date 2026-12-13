@@ -431,9 +431,10 @@ export function adminAiRoutes(deps: AdminAiRouteDeps) {
       }
 
       if (providerId !== undefined || modelId !== undefined) {
-        // Vectors belong to one model; pointing the row at another would mix them (#92).
-        const [existing] = await deps.db.select({ purpose: aiModels.purpose }).from(aiModels).where(eq(aiModels.id, id));
-        if (existing?.purpose === "embedding") {
+        // Vectors belong to one model; pointing the row at another would mix them (#92). Only a real change counts: the edit form always sends both fields.
+        const [existing] = await deps.db.select({ purpose: aiModels.purpose, providerId: aiModels.providerId, modelId: aiModels.modelId }).from(aiModels).where(eq(aiModels.id, id));
+        const changes = existing !== undefined && ((providerId !== undefined && providerId !== existing.providerId) || (modelId !== undefined && modelId !== existing.modelId));
+        if (existing?.purpose === "embedding" && changes) {
           const state = await getEmbeddingState(deps.db);
           if (state.activeModelId === id || state.targetModelId === id) {
             return sendError(reply, 409, "embedding_model_in_use", "This embedding model is in use. Choose another model, wait for the switch, and then change it.");
