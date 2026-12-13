@@ -50,7 +50,11 @@ test.beforeAll(async ({ browser }) => {
     const dialog = page.getByRole("dialog", { name: "Share note" });
     const publicRadio = dialog.getByRole("radio", { name: /^Public link/ });
     await expect(publicRadio).toBeEnabled();
-    await publicRadio.check();
+    // A click right after the dialog opens can be swallowed in a slow run (CI: the radio kept focus but stayed unchecked), so retry until it holds.
+    await expect(async () => {
+      await publicRadio.click();
+      await expect(publicRadio).toBeChecked({ timeout: 3_000 });
+    }).toPass({ timeout: 30_000 });
     const token = await dialog.getByLabel("Public link URL").inputValue();
     publicUrl = `/p/${token}`;
     await expect(async () => {
