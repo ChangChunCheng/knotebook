@@ -1,6 +1,6 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { E2E_ORIGIN } from "../ports.js";
-import { ADMIN, createNote, editorLocator, loginAs, waitForEditorSelection } from "./helpers.js";
+import { ADMIN, createNote, createUserViaInvite, editorLocator, loginAs, randomEmail, waitForEditorSelection } from "./helpers.js";
 
 /**
  * #233: the presentation chunk is warmed on hover/focus of a present entry, not on page load. Asserts network behaviour only
@@ -34,10 +34,20 @@ async function openNote(browser: Browser, options: { hasTouch?: boolean } = {}) 
 
 test.beforeAll(async ({ browser }) => {
   test.setTimeout(120_000);
+  // Toggling a public link on admin would eat its PUBLIC_LINK_LIMIT allowance (see helpers.ts), so use a fresh account.
+  const owner = { email: randomEmail(), password: "e2e-owner-password-1", displayName: "Preload owner" };
+  const adminContext = await browser.newContext();
+  try {
+    const adminPage = await adminContext.newPage();
+    await loginAs(adminPage, ADMIN.email, ADMIN.password);
+    await createUserViaInvite(adminPage, owner);
+  } finally {
+    await adminContext.close();
+  }
   const context = await browser.newContext();
   try {
     const page = await context.newPage();
-    await loginAs(page, ADMIN.email, ADMIN.password);
+    await loginAs(page, owner.email, owner.password);
     await createNote(page, `E2E preload ${Date.now()}`);
     await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: ORIGIN });
     await editorLocator(page).click();
@@ -55,10 +65,22 @@ test.beforeAll(async ({ browser }) => {
       await publicRadio.click();
       await expect(publicRadio).toBeChecked({ timeout: 3_000 });
     }).toPass({ timeout: 30_000 });
-    const token = await dialog.getByLabel("Public link URL").inputValue();
-    publicUrl = `/p/${token}`;
+    // Once public sharing is on, the read-only "Public link URL" can switch to the editable "Custom public link" (an alias), so accept either form.
+    let ref = "";
     await expect(async () => {
-      const res = await page.request.get(`/api/public/notes/${token}`);
+      const tokenInput = dialog.getByLabel("Public link URL");
+      if (await tokenInput.count()) {
+        ref = await tokenInput.inputValue();
+      } else {
+        const prefix = await dialog.locator("#share-public-slug-prefix").innerText();
+        const slug = await dialog.getByLabel("Custom public link", { exact: true }).inputValue({ timeout: 2_000 });
+        ref = slug ? `${prefix.replace(/^\/p\//, "")}${slug}` : "";
+      }
+      expect(ref).not.toBe("");
+    }).toPass({ timeout: 30_000 });
+    publicUrl = `/p/${ref}`;
+    await expect(async () => {
+      const res = await page.request.get(`/api/public/notes/${ref}`);
       expect(res.status()).toBe(200);
       expect(Buffer.from(((await res.json()) as { ydoc: string }).ydoc, "base64").toString("utf8")).toContain("two text");
     }).toPass({ timeout: 20_000 });
