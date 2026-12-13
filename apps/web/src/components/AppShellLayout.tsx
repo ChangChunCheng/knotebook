@@ -1,6 +1,6 @@
-import { useMemo, useState } from "react";
+import { lazy, useMemo, useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router";
-import { SecondaryNotePane } from "@/components/SecondaryNotePane";
+import { SidebarLazyBoundary } from "@/components/sidebar/SidebarLazyBoundary";
 import { AppShell } from "@/components/AppShell";
 import { BlockAnchorContext, NO_BLOCK_ANCHOR, type BlockAnchorApi } from "@/hooks/block-anchor-context";
 import { AppShellInertContext } from "@/lib/app-shell-inert";
@@ -8,6 +8,9 @@ import { NotePageControlsContext, type NotePageControls } from "@/lib/note-page-
 import { NotePageBridgeContext, type NotePageBridge } from "@/lib/note-page-bridge";
 import { useIsPhone } from "@/lib/layout-tiers";
 import { readPaneNoteId, withoutPane } from "@/lib/split-pane";
+
+// Load only this way: a static import moves NoteEditor (BlockNote) into the entry chunk (scripts/check-bundle-size.mjs).
+const SecondaryNotePane = lazy(() => import("@/components/SecondaryNotePane").then((m) => ({ default: m.SecondaryNotePane })));
 
 /** Sidebar shell mounts once so list scroll and selection mode survive route changes. */
 export function AppShellLayout() {
@@ -33,11 +36,13 @@ export function AppShellLayout() {
                   <div className="flex min-h-0 min-w-0 flex-1 flex-col">
                     <Outlet />
                   </div>
-                  <SecondaryNotePane
-                    key={paneNoteId}
-                    noteId={paneNoteId}
-                    onClose={() => void navigate({ pathname: location.pathname, search: withoutPane(location.search), hash: location.hash }, { replace: true })}
-                  />
+                  <SidebarLazyBoundary chunk="splitPane" fallback={null} errorClassName="p-3">
+                    <SecondaryNotePane
+                      key={paneNoteId}
+                      noteId={paneNoteId}
+                      onClose={() => void navigate({ pathname: location.pathname, search: withoutPane(location.search), hash: location.hash }, { replace: true })}
+                    />
+                  </SidebarLazyBoundary>
                 </div>
               )}
             </AppShell>
