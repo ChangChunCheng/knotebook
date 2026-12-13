@@ -57,7 +57,7 @@ On Windows with Docker only inside WSL, use `bash scripts/test-integration.sh` a
 - **Comments say why, not what.** Most code needs none ([Code comments](CONTRIBUTING.md#code-comments)).
 - **A new e2e spec file takes the next free number** in `e2e/tests/`; check `ls e2e/tests` ([Integration and end-to-end tests](CONTRIBUTING.md#integration-and-end-to-end-tests)).
 - **No early returns or skips in e2e tests.** They run in CI; a test that returns early checks nothing (same section).
-- **Don't raise the entry bundle cap** in `scripts/check-bundle-size.mjs`; load new UI lazily ([Checks before opening a pull request](CONTRIBUTING.md#checks-before-opening-a-pull-request)).
+- **Load new UI lazily before touching the entry bundle cap** in `scripts/check-bundle-size.mjs`. Raise the cap only when the code can't be lazy, and give the reason in the pull request ([Checks before opening a pull request](CONTRIBUTING.md#checks-before-opening-a-pull-request)).
 - **Update docs and known limitations in the same pull request** as the behaviour they describe ([CHANGELOG](CONTRIBUTING.md#changelog)).
 - **The CHANGELOG entry goes under `## [Unreleased]`**, and is still there after a rebase onto a new release ([CHANGELOG](CONTRIBUTING.md#changelog)).
 - **Interface strings go in both English and Traditional Chinese**; text an agent reads is in English ([Text that users or agents read](CONTRIBUTING.md#text-that-users-or-agents-read)).

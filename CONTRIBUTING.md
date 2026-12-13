@@ -105,7 +105,7 @@ CI (`.github/workflows/ci.yml`) runs all of the following on every pull request,
 
 `pnpm test` runs the shared, web and server suites together, server integration tests included.
 
-The bundle-size check caps the web app's entry chunk (`MAX_ENTRY_BYTES` in `scripts/check-bundle-size.mjs`). If your change goes over it, load the new code lazily (a lazy component or a dynamic `import()`, and strings in a lazy string pack) instead of raising the cap.
+The bundle-size check caps the web app's entry chunk (`MAX_ENTRY_BYTES` in `scripts/check-bundle-size.mjs`). If your change goes over it, first load the new code lazily (a lazy component or a dynamic `import()`, and strings in a lazy string pack). Only if the code has to be in the entry chunk may you raise the cap, in the same pull request, and its description must say why the code can't be lazy.
 
 ### Running one test file, or in watch mode
 
