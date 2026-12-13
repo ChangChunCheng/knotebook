@@ -6,6 +6,7 @@ Thanks for your interest in Knotebook. This page covers how to get the code runn
 
 - Bugs and feature requests go in the [issue tracker](https://github.com/sw-willie-wu/knotebook/issues). Planning lives in [GitHub Milestones](https://github.com/sw-willie-wu/knotebook/milestones).
 - For a larger change, it helps to open an issue or comment on an existing one before you start, so the approach can be discussed first.
+- Design discussion belongs in the issue or the pull request description. Don't add design specs or plans to the repository, under `docs/` or anywhere else.
 - Issues and pull requests in English are welcome. Code comments in the source, user-facing docs and the CHANGELOG are in English (see [Code comments](#code-comments)). Comments and test names in the test files are still mostly in Traditional Chinese; you don't need to read them to contribute, and asking about one in an issue or pull request is fine.
 
 ## Prerequisites
@@ -104,6 +105,8 @@ CI (`.github/workflows/ci.yml`) runs all of the following on every pull request,
 
 `pnpm test` runs the shared, web and server suites together, server integration tests included.
 
+The bundle-size check caps the web app's entry chunk (`MAX_ENTRY_BYTES` in `scripts/check-bundle-size.mjs`). If your change goes over it, load the new code lazily (a lazy component or a dynamic `import()`, and strings in a lazy string pack) instead of raising the cap.
+
 ### Running one test file, or in watch mode
 
 All three packages use Vitest, so you can pass a file path to it through `pnpm --filter <package> exec vitest`. `vitest run` runs once; `vitest` without `run` watches for changes and reruns:
@@ -133,6 +136,8 @@ pnpm --filter @knotebook/e2e stack:down
 
 On Linux, `--with-deps` installs the browser's system libraries with the package manager and asks for `sudo`; leave it out if they are already installed. The stack is rebuilt from your working tree on `stack:up`, so rerun it after changing application code.
 
+Spec files in `e2e/tests/` start with a number: give a new file the next free one (check `ls e2e/tests`) rather than one already in use. Every test runs in CI, so don't make one return early or skip there; a test that does passes without checking anything. If something can only be tested outside the Compose stack, test it in the server integration tests instead.
+
 ## Conventions
 
 ### Branches and pull requests
@@ -152,7 +157,7 @@ docs: describe the \< escape for literal HTML in Markdown (#379)
 test: cover literal HTML through bulk files, MCP and REST (#379)
 ```
 
-Types in use include `feat`, `fix`, `docs`, `test`, `style`, `refactor`, `perf`, `chore` and `ci`. The scopes used most are `web`, `server`, `e2e`, `release`, `shared`, `editor` and `collab`. The subject is lowercase and in the imperative, and ends with the issue number in parentheses when there is one. Use the body to explain why, when that isn't obvious.
+Types in use include `feat`, `fix`, `docs`, `test`, `style`, `refactor`, `perf`, `chore` and `ci`. The scopes used most are `web`, `server`, `e2e`, `release`, `shared`, `editor` and `collab`. The subject is lowercase and in the imperative, and ends with the issue number in parentheses when there is one. Use the body to explain why, when that isn't obvious. Commit messages and pull request descriptions refer to public things only, as code comments do (see [Code comments](#code-comments)).
 
 ### Code comments
 
@@ -167,11 +172,11 @@ Types in use include `feat`, `fix`, `docs`, `test`, `style`, `refactor`, `perf`,
   - on an exported function, a contract for callers that the name and types can't express.
 - Don't describe what a function or file does step by step, repeat names, or narrate history ("used to…"). If a comment only makes up for an unclear name, rename instead.
 - Keep each comment short, but don't drop facts: when you shorten one, every condition, exception and number it states should survive.
-- Refer to public things only: a GitHub issue number (`#123`) is fine; personal details, internal document or item numbers, and links to private notes are not.
+- Refer to public things only, in comments as well as in commit messages and pull request descriptions: a GitHub issue or pull request number (`#123`) is fine; personal details, internal document or item numbers, and links to private notes are not.
 
 ### CHANGELOG
 
-[`CHANGELOG.md`](CHANGELOG.md) follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). A pull request that changes anything users, self-hosters or API clients can notice adds its entry under `## [Unreleased]` (replacing `_Nothing yet._` if that's all there is), in the right subsection: `Upgrade notes`, `Added`, `Changed`, `Fixed`, `Removed` or `Security`. Releases move that section under a version heading, and older minor series move to [`docs/changelog/`](docs/changelog/) (see [docs/releasing.md](docs/releasing.md)). The existing entries share a style:
+[`CHANGELOG.md`](CHANGELOG.md) follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). A pull request that changes anything users, self-hosters or API clients can notice adds its entry under `## [Unreleased]` (replacing `_Nothing yet._` if that's all there is), in the right subsection: `Upgrade notes`, `Added`, `Changed`, `Fixed`, `Removed` or `Security`. Releases move that section under a version heading, and older minor series move to [`docs/changelog/`](docs/changelog/) (see [docs/releasing.md](docs/releasing.md)). If a release is cut while your pull request is open, check after rebasing or merging `main` that your entry is still under `## [Unreleased]` and not under the new version. The existing entries share a style:
 
 - each entry starts with **one bold sentence** saying what changed, from the point of view of the person using it, followed by the details;
 - it describes behaviour, not code: what used to happen, what happens now, and any limits, in plain language;
@@ -179,7 +184,7 @@ Types in use include `feat`, `fix`, `docs`, `test`, `style`, `refactor`, `perf`,
 - API and MCP changes name the endpoints, fields and tools exactly (`GET /api/storage`, `byKind`, `open_notes_as_files`);
 - anything that needs action on upgrade, such as a migration, a changed environment variable or a breaking change for API clients, goes under `Upgrade notes`, and migrations also get a section in [Upgrading and rolling back](docs/self-hosting.md#upgrading-and-rolling-back).
 
-User-facing documentation in `docs/` is updated in the same pull request as the behaviour it describes. A feature worth showing in the Help window's What's new list is added to `apps/web/src/components/shortcuts/release-highlights.ts` (see [Updating "New in this version"](docs/feature-tour.md#updating-new-in-this-version)).
+User-facing documentation in `docs/` is updated in the same pull request as the behaviour it describes. That includes the known limitations in `docs/known-limitations/`: add, change or remove the entries your change affects, and keep each entry's bold sentence listed in [`docs/known-limitations.md`](docs/known-limitations.md). A feature worth showing in the Help window's What's new list is added to `apps/web/src/components/shortcuts/release-highlights.ts` (see [Updating "New in this version"](docs/feature-tour.md#updating-new-in-this-version)).
 
 ### Database changes
 
