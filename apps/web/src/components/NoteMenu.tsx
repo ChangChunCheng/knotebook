@@ -29,6 +29,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { BookMarked } from "@/components/ui/icon-book-marked";
+import { preloadPresentation } from "@/present/lazy";
 import { EllipsisVertical, History, Link as LinkIcon, ListTree, MessageCircle, MessageSquare, Presentation, Star, Tag, Trash } from "@/components/ui/icons";
 import { useOutlineMenu, type OutlineMenuValue } from "@/components/outline/outline-menu-context";
 import { FavoriteRemoveDialog } from "@/components/FavoriteRemoveDialog";
@@ -421,6 +422,8 @@ function NoteMenuCore({ note, trigger, onOpenEdits, onPresent, page, triggerRef:
             )}
             {/* onPresent requests fullscreen inside this user event (usePresentEntry) */}
             <DropdownMenuItem
+              onPointerEnter={preloadPresentation}
+              onFocus={preloadPresentation}
               onSelect={(event) => {
                 event.preventDefault();
                 enteringPresentationRef.current = true;
