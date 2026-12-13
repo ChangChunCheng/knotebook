@@ -371,7 +371,8 @@ function DeleteUserBody({ row, preview, onDone, onClose }: { row: AdminUserDto; 
         {t("admin.users.delete.cleanup", { shared: preview.cleanup.sharedWithUser, groups: preview.cleanup.groups, tokens: preview.cleanup.apiTokens })}
       </p>
 
-      <DialogFooter className="gap-2 sm:gap-0">
+      {/* Sticky: with many notes the lists push the footer below the dialog's visible part, and the way forward must stay in sight. */}
+      <DialogFooter className="sticky -bottom-6 -mx-6 -mb-6 gap-2 border-t border-border bg-popover px-6 py-3 sm:space-x-0">
         <Button type="button" variant="outline" onClick={onClose}>
           {t("home.cancel")}
         </Button>
