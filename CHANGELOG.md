@@ -9,7 +9,9 @@ Releases before 0.19 are in [`docs/changelog/`](docs/changelog/), one file per m
 
 ## [Unreleased]
 
-_Nothing yet._
+### Changed
+
+- **The AI box shows its preview in the note, right after the blocks it will change.** When you ask the AI to rewrite a selection, those blocks are dimmed and the proposed text appears below them instead of inside the floating box; **Apply** and **Discard** sit just under it. The preview is only drawn on your screen: it never enters the note, so other people editing the note don't see it, and nothing changes until you press **Apply** (one undo restores the blocks). See [AI editing](docs/ai.md). (#265)
 
 ## [0.21.0] - 2026-12-13
 
@@ -31,8 +33,6 @@ _Nothing yet._
 - **Code blocks, diagrams and formulas have a copy button.** A button in the block's top-right corner copies a code block's code (without the language name), a Mermaid diagram's source rather than a picture, or a formula's LaTeX, and shows **Copied** for a moment. It appears when you point at the block or the caret is in the code, and stays visible on touch screens; it works on read-only and shared notes too. Pressing it leaves the caret where it was, and the button is not part of the note: copying a selection, downloading or exporting the note doesn't include it. See [Diagrams](docs/diagrams.md) and [Math](docs/math.md). (#634)
 
 ### Changed
-
-- **The AI box shows its preview in the note, right after the blocks it will change.** When you ask the AI to rewrite a selection, those blocks are dimmed and the proposed text appears below them instead of inside the floating box; **Apply** and **Discard** sit just under it. The preview is only drawn on your screen: it never enters the note, so other people editing the note don't see it, and nothing changes until you press **Apply** (one undo restores the blocks). See [AI editing](docs/ai-editing.md). (#265)
 
 - **MCP points whole-note rewrites to `open_notes_as_files`.** `replace_all` needs the whole note's fingerprint, which only an earlier `edit_note` reply carries, so an assistant rewriting a note it hadn't just edited fell back to rewriting it section by section. `edit_note`'s description now sends it to `open_notes_as_files` when it has that tool and a shell. That tool's `next` instructions now say to fetch a note right before rewriting it, that changes made with `edit_note` since the fetch, the assistant's own included, make the copy refuse changes to the note's text or title, and to save files as UTF-8 (by default Windows PowerShell's `Out-File` and `>` write UTF-16, and its `Set-Content` the system's ANSI code page). See [MCP](docs/mcp.md#edit_note).
 
