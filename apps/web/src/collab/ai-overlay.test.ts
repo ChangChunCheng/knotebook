@@ -66,10 +66,17 @@ describe("AI overlay decoration", () => {
     container.addEventListener("mousemove", () => (seen += 1));
     container.addEventListener("mousedown", () => (seen += 1));
     container.addEventListener("dragstart", () => (seen += 1));
-    for (const type of ["mousemove", "mousedown", "dragstart"]) inner.dispatchEvent(new MouseEvent(type, { bubbles: true }));
-    expect(seen).toBe(0);
-    container.querySelector("p")!.dispatchEvent(new MouseEvent("mousemove", { bubbles: true }));
-    expect(seen).toBe(1);
+    // BlockNote's capturing mousemove listener on document needs elementsFromPoint, which jsdom lacks.
+    const original = document.elementsFromPoint;
+    document.elementsFromPoint = () => [];
+    try {
+      for (const type of ["mousemove", "mousedown", "dragstart"]) inner.dispatchEvent(new MouseEvent(type, { bubbles: true }));
+      expect(seen).toBe(0);
+      container.querySelector("p")!.dispatchEvent(new MouseEvent("mousemove", { bubbles: true }));
+      expect(seen).toBe(1);
+    } finally {
+      document.elementsFromPoint = original;
+    }
   });
 
   it("returns null without the extension so callers fall back to the in-box preview", () => {
