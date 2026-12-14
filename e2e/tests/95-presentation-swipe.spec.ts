@@ -2,10 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { E2E_ORIGIN } from "../ports.js";
 import { ADMIN, createNote, editorLocator, loginAs, waitForEditorSelection } from "./helpers.js";
 
-/**
- * #573: on a presentation slide that scrolls vertically (data-prevent-swipe), a one-finger horizontal swipe changes slide, a vertical
- * swipe scrolls, short moves do nothing, and wide tables / code blocks keep their own horizontal scrolling. Real touch events via CDP.
- */
+// #573: real CDP touches, because reveal and the overflow handler both listen to touch events that synthetic clicks never fire.
 
 const ORIGIN = E2E_ORIGIN;
 
@@ -98,7 +95,6 @@ test("S1 (#573): swipe on slides that scroll vertically - horizontal changes sli
     await settle();
     expect(await currentSlideId(page)).toBe(long);
     await expect(section(long)).toHaveAttribute("data-prevent-swipe", "");
-    await page.screenshot({ path: "test-results/swipe-1-long-top.png" });
 
     // vertical swipe scrolls and does not change slide; a mostly-vertical drag with some horizontal drift neither
     await swipe(page, { x: 200, y: 520 }, { x: 200, y: 160 });
@@ -110,7 +106,6 @@ test("S1 (#573): swipe on slides that scroll vertically - horizontal changes sli
     await settle();
     expect(await scrollTopOf(page, long)).toBeGreaterThan(top1);
     expect(await currentSlideId(page)).toBe(long);
-    await page.screenshot({ path: "test-results/swipe-2-long-scrolled.png" });
 
     // short horizontal move (<40px) does nothing
     await swipe(page, { x: 200, y: 320 }, { x: 170, y: 320 });
@@ -129,7 +124,6 @@ test("S1 (#573): swipe on slides that scroll vertically - horizontal changes sli
     await swipe(page, { x: 330, y: 400 }, { x: 60, y: 340 });
     await settle();
     expect(await currentSlideId(page)).toBe(shortTwo);
-    await page.screenshot({ path: "test-results/swipe-3-short-two.png" });
 
     // slide with a wide code block inside a scrolling slide
     await swipe(page, { x: 330, y: 320 }, { x: 60, y: 320 });
@@ -138,7 +132,6 @@ test("S1 (#573): swipe on slides that scroll vertically - horizontal changes sli
     const widePre = section(longCode).locator("pre");
     await expect(widePre).toHaveAttribute("data-prevent-swipe", "");
     await widePre.scrollIntoViewIfNeeded();
-    await page.screenshot({ path: "test-results/swipe-4-wide-code.png" });
     const preBox = (await widePre.boundingBox())!;
     await swipe(page, { x: preBox.x + preBox.width - 20, y: preBox.y + preBox.height / 2 }, { x: preBox.x + 20, y: preBox.y + preBox.height / 2 });
     await settle();
@@ -154,7 +147,6 @@ test("S1 (#573): swipe on slides that scroll vertically - horizontal changes sli
     const wrap = section(longTable).locator(".kn-present-table");
     await expect(wrap).toHaveAttribute("data-prevent-swipe", "");
     await wrap.scrollIntoViewIfNeeded();
-    await page.screenshot({ path: "test-results/swipe-5-wide-table.png" });
     const wrapBox = (await wrap.boundingBox())!;
     await swipe(page, { x: wrapBox.x + wrapBox.width - 20, y: wrapBox.y + wrapBox.height / 2 }, { x: wrapBox.x + 20, y: wrapBox.y + wrapBox.height / 2 });
     await settle();
