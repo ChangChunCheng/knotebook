@@ -58,14 +58,28 @@ describe("watchSlideSwipe", () => {
     expect(b.step).not.toHaveBeenCalled();
   });
 
-  it("a horizontally scrolling code block keeps its swipe", () => {
+  it.each([["pre"], ["div"]])("an element marked data-prevent-swipe (%s) keeps its swipe, wide or not", (tag) => {
     const { section, step } = setup();
-    const pre = document.createElement("pre");
-    pre.setAttribute("data-prevent-swipe", "");
-    Object.defineProperty(pre, "scrollWidth", { configurable: true, get: () => 900 });
-    Object.defineProperty(pre, "clientWidth", { configurable: true, get: () => 300 });
-    section.append(pre);
-    swipe(pre, -80);
+    const el = document.createElement(tag);
+    el.setAttribute("data-prevent-swipe", "");
+    section.append(el);
+    swipe(el, -80);
+    expect(step).not.toHaveBeenCalled();
+  });
+
+  it.each([["video"], ["audio"], ["input"], ["select"], ["textarea"]])("a swipe on a %s keeps its own handling", (tag) => {
+    const { section, step } = setup();
+    const el = document.createElement(tag);
+    section.append(el);
+    swipe(el, -80);
+    expect(step).not.toHaveBeenCalled();
+  });
+
+  it("touchcancel drops the gesture", () => {
+    const { p, step } = setup();
+    touch(p, "touchstart", 200, 200);
+    touch(p, "touchcancel", 200, 200);
+    touch(p, "touchend", 100, 200);
     expect(step).not.toHaveBeenCalled();
   });
 });

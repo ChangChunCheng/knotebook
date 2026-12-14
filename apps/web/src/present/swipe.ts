@@ -1,10 +1,8 @@
 import { SLIDE_ID_ATTR } from "./deck";
 
 /**
- * Horizontal swipes on a slide that overflows vertically. Such a slide carries data-prevent-swipe, so reveal ignores every touch on it
- * (present.css leaves it `touch-action: pan-y pinch-zoom`: vertical movement scrolls, two-finger zoom works). Here a one-finger gesture
- * that is mainly horizontal pages to the previous / next slide. Content that scrolls horizontally (wide `<pre>`, table wrapper) and
- * media players keep their own horizontal swipes.
+ * reveal ignores every touch inside data-prevent-swipe, so a horizontal swipe on a slide that scrolls vertically is detected here.
+ * Anything else marked data-prevent-swipe, and media and form controls, keep the swipe, as in reveal.
  */
 export const SWIPE_THRESHOLD = 40; // same as reveal's touch threshold
 
@@ -18,8 +16,7 @@ export function classifySwipe(dx: number, dy: number, threshold = SWIPE_THRESHOL
 
 function takesHorizontalSwipe(target: Element, section: Element): boolean {
   for (let el: Element | null = target; el && el !== section; el = el.parentElement) {
-    if (el.matches("video, audio, input, select, textarea")) return true;
-    if (el instanceof HTMLElement && el.hasAttribute("data-prevent-swipe") && el.scrollWidth > el.clientWidth) return true;
+    if (el.matches("video, audio, input, select, textarea, [data-prevent-swipe]")) return true;
   }
   return false;
 }
