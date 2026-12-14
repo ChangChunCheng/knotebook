@@ -1,4 +1,5 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
+import { E2E_ORIGIN } from "../ports.js";
 import { ADMIN, chooseSelectOption, adminNav, createNote, editorLocator, loginAs, openSiteAdmin, selectionAiBox, waitForEditorSelection } from "./helpers.js";
 
 /**
@@ -215,23 +216,80 @@ test("other blocks stay usable while the preview shows; Escape closes it; a coll
     await expect(editorLocator(page)).toContainText(`${paragraphs[6]} LOCAL`);
     await expect(editorLocator(other)).toContainText(`${paragraphs[6]} LOCAL`, { timeout: 10_000 });
     await shot(page, "05-typing-elsewhere");
-    // The box may or may not stay after clicking into the body; the overlay must be consistent with it.
-    const boxVisible = await box.isVisible();
-    expect(await host(page).count()).toBe(boxVisible ? 1 : 0);
-
-    if (!boxVisible) {
-      await expect(editorLocator(page).locator(".kb-ai-overlay-target")).toHaveCount(0);
-    } else {
-      await box.focus();
-      await page.keyboard.press("Escape");
-      await expect(box).toBeHidden();
-      await expect(host(page)).toHaveCount(0);
-    }
+    // Typing elsewhere does not close the box, and the preview stays with it.
+    await expect(box).toBeVisible();
+    await expect(host(page)).toHaveCount(1);
+    await box.focus();
+    await page.keyboard.press("Escape");
+    await expect(box).toBeHidden();
+    await expect(host(page)).toHaveCount(0);
     // Scrolling works with the note.
     await page.evaluate(() => document.querySelector('[data-testid="note-editor"]')?.closest(".overflow-y-auto")?.scrollBy(0, 200));
   } finally {
     await ctxA.close();
     await ctxB.close();
+  }
+});
+
+test("screen readers: the preview is a named group and Apply points to it", async ({ browser }) => {
+  const context = await browser.newContext();
+  try {
+    const page = await context.newPage();
+    await loginAs(page, ADMIN.email, ADMIN.password);
+    await createNote(page, `E2E overlay ${RUN_ID} aria`);
+    const paragraphs = Array.from({ length: 4 }, (_, i) => para(i));
+    await writeParagraphs(page, paragraphs);
+    await selectBlocks(page, paragraphs[1]!, 1);
+    const box = await openBox(page);
+    await run(page, box);
+    const group = page.getByRole("group", { name: "AI suggestion", exact: true });
+    await expect(group).toHaveCount(1);
+    await expect(group).toHaveClass(/kb-ai-overlay-host/);
+    const id = await group.getAttribute("id");
+    expect(id).toBeTruthy();
+    await expect(box.getByRole("button", { name: "Apply", exact: true })).toHaveAttribute("aria-controls", id!);
+  } finally {
+    await context.close();
+  }
+});
+
+test("hovering a table in the preview does not bring up the note's table handles or throw", async ({ browser }) => {
+  const context = await browser.newContext();
+  await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: E2E_ORIGIN });
+  try {
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await loginAs(page, ADMIN.email, ADMIN.password);
+    await createNote(page, `E2E overlay ${RUN_ID} table`);
+    const editor = editorLocator(page);
+    await editor.click();
+    await editor.pressSequentially("Plain line above the table");
+    await waitForEditorSelection(page);
+    await page.keyboard.press("Enter");
+    await page.evaluate((text) => navigator.clipboard.writeText(text), "| TblA | TblB |\n| --- | --- |\n| c1 | c2 |\n");
+    await page.keyboard.press("ControlOrMeta+v");
+    await expect(editor.locator("table")).toHaveCount(1, { timeout: 10_000 });
+    await editor.getByText("TblA", { exact: true }).click();
+    await waitForEditorSelection(page);
+    await page.keyboard.press("Home");
+    await page.keyboard.press("Shift+End");
+    const box = await openBox(page);
+    await run(page, box);
+    // Start from a state with no handles: the pointer leaves the note's table for the plain line, then enters the preview.
+    const plain = editor.getByText("Plain line above the table", { exact: true });
+    await plain.hover();
+    await expect(page.locator(".bn-table-handle, .bn-extend-button")).toHaveCount(0);
+    const previewTable = host(page).locator("table");
+    await expect(previewTable).toHaveCount(1); // the original table is shown as the deleted block
+    const cell = previewTable.getByText("TblB", { exact: true });
+    await cell.hover();
+    await page.mouse.move((await cell.boundingBox())!.x + 5, (await cell.boundingBox())!.y + 8, { steps: 6 });
+    await page.waitForTimeout(500);
+    await expect(page.locator(".bn-table-handle, .bn-extend-button")).toHaveCount(0);
+    expect(errors.filter((m) => !m.includes("ResizeObserver loop")), "pageerror").toEqual([]);
+  } finally {
+    await context.close();
   }
 });
 
@@ -247,6 +305,13 @@ test("keyboard: Tab from the box does not get trapped in the preview, and the pr
     const box = await openBox(page);
     await run(page, box);
     await expect(preview(page).locator('[contenteditable="true"]')).toHaveCount(0);
+    // Tab from the box walks over its buttons and never lands inside the preview.
+    await box.focus();
+    for (let i = 0; i < 6; i += 1) {
+      await page.keyboard.press("Tab");
+      expect(await page.evaluate(() => document.activeElement?.closest(".kb-ai-overlay-host") ?? null)).toBeNull();
+    }
+    await box.focus();
     // Typing into the preview must not change anything.
     const before = await noteBlocks(page);
     await preview(page).click();

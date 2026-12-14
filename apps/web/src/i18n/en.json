@@ -530,6 +530,7 @@
       "revertStale": "This change can no longer be reverted — the text may have changed since.",
       "rebindNotice": "Some [[links]] in the result couldn't be linked automatically.",
       "loadingPreview": "Loading preview…",
+      "suggestion": "AI suggestion",
       "previewCrash": "The preview couldn't be shown.",
       "apply": "Apply",
       "discard": "Discard",

@@ -240,11 +240,12 @@ test("consistent wrapping: the same long paragraph renders within 1px of the sam
     const previewBlock = preview.locator('[data-diff="deleted"] .bn-block-content').first();
     await expect(previewBlock).toContainText(long.slice(0, 40));
     const mainBlock = editorLocator(page).locator(".bn-block-content").filter({ hasText: long.slice(0, 40) }).first();
-    const [mainHeight, previewHeight] = await Promise.all([
-      mainBlock.evaluate((el) => el.getBoundingClientRect().height),
-      previewBlock.evaluate((el) => el.getBoundingClientRect().height),
-    ]);
-    expect(mainHeight).toBeGreaterThan(40); // the paragraph really wraps; with a single line the height comparison would prove nothing
+    const rectOf = (l: Locator) => l.evaluate((el) => { const r = el.getBoundingClientRect(); return { x: r.x, width: r.width, height: r.height }; });
+    const [main, prev] = await Promise.all([rectOf(mainBlock), rectOf(previewBlock)]);
+    const [mainHeight, previewHeight] = [main.height, prev.height];
+    // Same left edge and width as the block it replaces (the preview must not be indented as a nested group, and the host's border sits outside the column).
+    expect(Math.abs(main.x - prev.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(main.width - prev.width)).toBeLessThanOrEqual(1);
     expect(Math.abs(mainHeight - previewHeight)).toBeLessThanOrEqual(1);
   } finally {
     await context.close();

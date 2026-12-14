@@ -48,11 +48,28 @@ describe("AI overlay decoration", () => {
     const view = editor._tiptapEditor.view;
     const first = showAiOverlay(view, ["b"])!;
     const second = showAiOverlay(view, ["c"])!;
+    // A second show without a hide replaces the first host instead of keeping it.
+    expect(container.querySelectorAll(`.${AI_OVERLAY_HOST_CLASS}`)).toHaveLength(1);
+    expect(container.querySelector(`.${AI_OVERLAY_HOST_CLASS}`)).toBe(second);
     hideAiOverlay(view, first);
     expect(container.querySelectorAll(`.${AI_OVERLAY_TARGET_CLASS}`)).toHaveLength(1);
     hideAiOverlay(view, second);
     expect(container.querySelector(`.${AI_OVERLAY_TARGET_CLASS}`)).toBeNull();
     expect(container.querySelector(`.${AI_OVERLAY_HOST_CLASS}`)).toBeNull();
+  });
+
+  it("keeps mouse and drag events inside the host from reaching the note editor", () => {
+    ({ editor, container } = mount());
+    const host = showAiOverlay(editor._tiptapEditor.view, ["b"])!;
+    const inner = host.appendChild(document.createElement("span"));
+    let seen = 0;
+    container.addEventListener("mousemove", () => (seen += 1));
+    container.addEventListener("mousedown", () => (seen += 1));
+    container.addEventListener("dragstart", () => (seen += 1));
+    for (const type of ["mousemove", "mousedown", "dragstart"]) inner.dispatchEvent(new MouseEvent(type, { bubbles: true }));
+    expect(seen).toBe(0);
+    container.querySelector("p")!.dispatchEvent(new MouseEvent("mousemove", { bubbles: true }));
+    expect(seen).toBe(1);
   });
 
   it("returns null without the extension so callers fall back to the in-box preview", () => {

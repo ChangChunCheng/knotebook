@@ -195,6 +195,8 @@ test("chip (direct Rewrite): auto-applies after the stream and the box stays wit
     await expect
       .poll(() => editor.evaluate((el) => Array.from(el.querySelectorAll(":scope .bn-block-outer")).filter((b) => !b.closest(".kb-ai-overlay-host")).map((b) => b.textContent).join("|")))
       .not.toContain(REWRITTEN_TEXT);
+    await expect(page.locator(".kb-ai-overlay-host")).toHaveCount(1); // Revert brings the preview back into the note
+    await expect(page.getByTestId("selection-ai-preview")).toContainText(REWRITTEN_TEXT);
     await expect(box).toBeVisible();
     await expect(revert).toHaveCount(0);
     for (const name of ["Apply", "Discard", "Retry"]) await expect(box.getByRole("button", { name, exact: true })).toBeVisible();

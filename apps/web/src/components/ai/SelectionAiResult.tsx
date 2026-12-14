@@ -48,7 +48,7 @@ export function SelectionAiResult({ state, anchorOk, run }: { state: DoneState; 
   const previewKey = usePreviewKey(state.preview);
   const layoutNoticeId = useId();
   // In the note: a decoration host after the anchored blocks (the preview never enters the doc). No host (no plugin): keep it in the box.
-  const overlayHost = useAiOverlayHost(state.target.anchor.blockIds);
+  const overlayHost = useAiOverlayHost(state.target.anchor.blockIds, state.applied === null);
 
   const preview = (
     <div className="kb-ai-preview">
@@ -101,6 +101,7 @@ export function SelectionAiResult({ state, anchorOk, run }: { state: DoneState; 
                 size="sm"
                 disabled={state.preview.noChange || !previewReady}
                 aria-describedby={state.layoutNotice !== null ? layoutNoticeId : undefined}
+                aria-controls={overlayHost?.id}
                 onClick={() => run(() => session.apply(previewReady), "editor")}
               >
                 {t("ai.box.apply")}
