@@ -306,7 +306,7 @@
         },
         "exportConcurrency": {
           "label": "Simultaneous packings",
-          "description": "How many bulk downloads are packed at the same time. Other downloads wait their turn on the server."
+          "description": "How many bulk downloads are packed at the same time. Other downloads wait their turn on the server. Keep it at or below the number of CPU cores."
         },
         "exportMaxNotes": {
           "label": "Notes per download",
@@ -314,7 +314,7 @@
         },
         "exportPerUser": {
           "label": "Downloads per person",
-          "description": "Most downloads one person can have queued or running."
+          "description": "Most downloads one person can have queued or running. Each keeps a temporary file on the server's disk until it is sent."
         },
         "exportQueueMax": {
           "label": "Download queue size",
@@ -322,7 +322,7 @@
         },
         "exportQueueWaitMs": {
           "label": "Longest queue wait",
-          "description": "Longest a download waits in the queue before getting a busy error."
+          "description": "Longest a download waits in the queue before getting a busy error. If a reverse proxy sits in front of the server, its read timeout (nginx's proxy_read_timeout is 60 seconds by default) must be at least this plus the longest packing time; otherwise the proxy cuts the request and the person sees its 504 page instead of the busy error."
         },
         "exportIdleMs": {
           "label": "Idle limit while sending",

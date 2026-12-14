@@ -1,18 +1,20 @@
 import http from "node:http";
+import { randomBytes } from "node:crypto";
 import { mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { sql } from "drizzle-orm";
+import { RANGE_GONE_MESSAGE } from "../src/routes/transfer.js";
 import { FixedWindowLimiter } from "../src/http/rate-limit.js";
 import { EXPORT_BUSY_MESSAGE, EXPORT_USER_BUSY_MESSAGE, EXPORT_WAIT_TIMEOUT_MESSAGE, tooManyNotesMessage } from "../src/routes/transfer.js";
 import type { ExportOutcome, ExportTestHooks } from "../src/transfer/export-stream.js";
 import { buildCollabTestApp } from "./helpers.js";
 import { seedTokenForUser } from "./editing-helpers.js";
 import { seedNote, seedUser } from "./group-helpers.js";
-import { seedFolder, seedManyNotesInFolder } from "./folder-helpers.js";
+import { seedFolder, seedManyNotesInFolder, setNoteFolder } from "./folder-helpers.js";
 import { readTarGz } from "./tar-read.js";
-import { exportRaw, gate, issueBulkDirect } from "./bulk-transfer-helpers.js";
+import { exportRaw, gate, issueBulkDirect, seedMd } from "./bulk-transfer-helpers.js";
 
 type Ctx = Awaited<ReturnType<typeof buildCollabTestApp>>;
 
@@ -247,5 +249,125 @@ describe("export temp files", () => {
     writeFileSync(join(dir, "stale.tar.gz"), "x");
     await buildCollabTestApp({ exportTmpDir: dir });
     expect(readdirSync(dir)).toEqual([]);
+  });
+});
+
+/** Notes too big for the socket buffers: a client that does not read stalls the send, not the packing. */
+async function personWithBigNotes(ctx: Ctx) {
+  const u = await seedUser(ctx.db);
+  for (let i = 0; i < 8; i++) {
+    const n = await seedNote(ctx.db, { ownerId: u.id }, { title: `big${i}` });
+    await seedMd(ctx.db, n.id, randomBytes(Math.round(1.5 * 1024 * 1024)).toString("base64"));
+  }
+  return { u, token: await tokenFor(ctx, u.id) };
+}
+/** Opens the download and never reads it; resolves once the headers are in (the send has started). */
+function stalledReader(baseUrl: string, token: string): Promise<http.ClientRequest> {
+  return new Promise((resolve, reject) => {
+    const req = http.get(`${baseUrl}/api/transfer/export`, { headers: { authorization: `Bearer ${token}` } }, res => {
+      res.pause();
+      resolve(req);
+    });
+    req.on("error", () => {});
+    setTimeout(() => reject(new Error("no response")), 60_000);
+  });
+}
+
+describe("sending a packed archive", () => {
+  it("the person's count is held until the send ends: no second download meanwhile, but the packing slot is free for others", async () => {
+    const ends: ExportOutcome[] = [];
+    const dir = newTmp();
+    const ctx = await buildCollabTestApp({ transferTestHooks: { onExportEnd: o => void ends.push(o) }, exportTmpDir: dir });
+    await setLimits(ctx, { exportConcurrency: 1 });
+    const A = await personWithBigNotes(ctx);
+    const B = await userWithBulk(ctx);
+    const req = await stalledReader(ctx.baseUrl, A.token);
+    await new Promise(r => setTimeout(r, 1_000));
+    expect(ends, "precondition: the send is still going").toEqual([]);
+    expect(readdirSync(dir)).toHaveLength(1);
+    const again = await exportRaw(ctx.baseUrl, await tokenFor(ctx, A.u.id));
+    expect(again.status).toBe(429);
+    expect(JSON.parse(again.body.toString("utf8")).error.message).toBe(EXPORT_USER_BUSY_MESSAGE);
+    expect((await exportRaw(ctx.baseUrl, B.token)).status, "the packing place was freed when packing ended").toBe(200);
+    req.destroy();
+    await vi.waitFor(() => expect(ends).toContain("client_closed"), { timeout: 5_000 });
+    expect((await exportRaw(ctx.baseUrl, await tokenFor(ctx, A.u.id))).status).toBe(200);
+  }, 120_000);
+
+  it("the temp file is deleted after an idle timeout during sending, and the idle limit setting reaches the send", async () => {
+    const ends: ExportOutcome[] = [];
+    const dir = newTmp();
+    const ctx = await buildCollabTestApp({ transferTestHooks: { onExportEnd: o => void ends.push(o) }, exportTmpDir: dir });
+    const real = ctx.siteLimits.get.bind(ctx.siteLimits);
+    vi.spyOn(ctx.siteLimits, "get").mockImplementation(k => (k === "exportIdleMs" ? 300 : real(k)));
+    const A = await personWithBigNotes(ctx);
+    const req = await stalledReader(ctx.baseUrl, A.token);
+    try {
+      await vi.waitFor(() => expect(ends).toEqual(["idle_timeout"]), { timeout: 10_000 });
+      expect(readdirSync(dir)).toEqual([]);
+    } finally {
+      req.destroy();
+    }
+  }, 120_000);
+
+  it("the temp file is deleted after the client disconnects during sending", async () => {
+    const ends: ExportOutcome[] = [];
+    const dir = newTmp();
+    const ctx = await buildCollabTestApp({ transferTestHooks: { onExportEnd: o => void ends.push(o) }, exportTmpDir: dir });
+    const A = await personWithBigNotes(ctx);
+    const req = await stalledReader(ctx.baseUrl, A.token);
+    await new Promise(r => setTimeout(r, 500));
+    expect(ends, "precondition: the send is still going").toEqual([]);
+    expect(readdirSync(dir)).toHaveLength(1);
+    req.destroy();
+    await vi.waitFor(() => expect(ends).toEqual(["client_closed"]), { timeout: 5_000 });
+    expect(readdirSync(dir)).toEqual([]);
+  }, 120_000);
+
+  it("a token revoked after packing but before the first byte gets nothing, and the temp file is deleted", async () => {
+    const ends: ExportOutcome[] = [];
+    const dir = newTmp();
+    let tokenId = "";
+    const ctx = await buildCollabTestApp({
+      transferTestHooks: {
+        beforeStream: async () => void (await ctx.db.execute(sql`delete from transfer_tokens where id = ${tokenId}`)),
+        onExportEnd: o => void ends.push(o),
+      },
+      exportTmpDir: dir,
+    });
+    const u = await seedUser(ctx.db);
+    await seedNote(ctx.db, { ownerId: u.id });
+    const pat = await seedTokenForUser(ctx.db, u.id, "notes:read");
+    const b = await issueBulkDirect(ctx.db, pat.tokenId, {});
+    tokenId = b.id;
+    const r = await exportRaw(ctx.baseUrl, b.token).catch(() => null);
+    expect(r === null || !r.complete).toBe(true);
+    await vi.waitFor(() => expect(ends).toEqual(["aborted"]));
+    expect(readdirSync(dir)).toEqual([]);
+  });
+
+  it("a folder that disappears while its export waits in line gives 403, and the person's count is returned", async () => {
+    const h = holdFirst();
+    const ctx = await buildCollabTestApp({ transferTestHooks: h.hooks, exportTmpDir: newTmp() });
+    await setLimits(ctx, { exportConcurrency: 1 });
+    const A = await userWithBulk(ctx);
+    const u = await seedUser(ctx.db);
+    const f = await seedFolder(ctx.db, { personal: u.id }, { name: "soon gone" });
+    const n = await seedNote(ctx.db, { ownerId: u.id });
+    await setNoteFolder(ctx.db.$client, n.id, f.id);
+    const pat = await seedTokenForUser(ctx.db, u.id, "notes:read");
+    const tok = (await issueBulkDirect(ctx.db, pat.tokenId, { range: { kind: "folder", folderId: f.id } })).token;
+    const pa = exportRaw(ctx.baseUrl, A.token);
+    await vi.waitFor(() => expect(h.state.started).toBe(true));
+    const pb = exportRaw(ctx.baseUrl, tok);
+    expect(await pending(pb)).toBe(true);
+    await ctx.db.execute(sql`update notes set folder_id = null where id = ${n.id}`);
+    await ctx.db.execute(sql`delete from folders where id = ${f.id}`);
+    h.g.open();
+    expect((await pa).status).toBe(200);
+    const rb = await pb;
+    expect(rb.status).toBe(403);
+    expect(JSON.parse(rb.body.toString("utf8")).error.message).toBe(RANGE_GONE_MESSAGE);
+    expect((await exportRaw(ctx.baseUrl, await tokenFor(ctx, u.id))).status).toBe(200);
   });
 });

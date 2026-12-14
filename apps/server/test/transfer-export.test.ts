@@ -573,7 +573,7 @@ describe("disconnect under backpressure (real HTTP, client pause)", () => {
     });
     await vi.waitFor(() => expect(after, "packing does not depend on the client").toBe(N), { timeout: 120_000 });
     await new Promise(r => setTimeout(r, 1_500));
-    expect(ends, "前提：還沒結束（送出卡住）").toEqual([]);
+    expect(ends, "precondition: the export has not ended yet (the send is stuck)").toEqual([]);
     const v = await seedUser(ctx.db);
     await seedNote(ctx.db, { ownerId: v.id });
     expect((await exportRaw(ctx.baseUrl, await tokenFor(ctx, v.id))).status, "the packing place was freed").toBe(200);

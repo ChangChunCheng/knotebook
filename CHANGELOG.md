@@ -9,7 +9,14 @@ Releases before 0.19 are in [`docs/changelog/`](docs/changelog/), one file per m
 
 ## [Unreleased]
 
-_Nothing yet._
+### Upgrade notes
+
+- **Behind a reverse proxy, raise its read timeout.** A bulk download now waits its turn on the server and is packed before the first byte is sent, so the proxy's read timeout (`proxy_read_timeout` in nginx, 60 seconds by default) must be at least the longest queue wait (45 seconds by default) plus the longest packing time. If it is shorter, the proxy cuts the request and the person gets its 504 page instead of the server's `429`. See [Self-hosting](docs/self-hosting.md#uploads).
+- **Bulk downloads write a temporary file.** Each queued or running download keeps one archive in the system temporary directory (`knotebook-exports`) until it is sent; make sure that disk has room (see [Site limits](docs/self-hosting.md#site-limits)).
+
+### Changed
+
+- **Bulk downloads now wait their turn on the server** (#396). Instead of answering `429` when another download is running, the server queues the request (people take turns) and the `curl` command simply waits longer. A download is packed into a temporary file first and the packing place is freed as soon as it is packed, so a client that stops reading can no longer hold up everyone else; it is cut off after a minute without progress. A person can have one download queued or running until it is sent; a full queue or a too-long wait still answers `429`, which doesn't count against the hourly downloads. The token and the account are checked once more just before sending. The temporary file is always deleted, and any left over are removed at startup. A site admin can adjust the number of simultaneous packings (1 by default), notes per download, downloads per person, queue size, longest queue wait (45 seconds by default) and idle limit in **Site admin → Site limits**, without restarting. See [Self-hosting](docs/self-hosting.md#site-limits) and the [known limitation](docs/known-limitations/bulk-transfer.md).
 
 ## [0.21.0] - 2026-12-13
 
@@ -31,8 +38,6 @@ _Nothing yet._
 - **Code blocks, diagrams and formulas have a copy button.** A button in the block's top-right corner copies a code block's code (without the language name), a Mermaid diagram's source rather than a picture, or a formula's LaTeX, and shows **Copied** for a moment. It appears when you point at the block or the caret is in the code, and stays visible on touch screens; it works on read-only and shared notes too. Pressing it leaves the caret where it was, and the button is not part of the note: copying a selection, downloading or exporting the note doesn't include it. See [Diagrams](docs/diagrams.md) and [Math](docs/math.md). (#634)
 
 ### Changed
-
-- **Bulk downloads now wait their turn on the server** (#396). Instead of answering `429` when another download is running, the server queues the request (people take turns) and the `curl` command simply waits longer. A download is packed into a temporary file first and the packing place is freed as soon as it is packed, so a client that stops reading can no longer hold up everyone else; it is cut off after a minute without progress. A person can have one download queued or running; a full queue or a too-long wait still answers `429`, which doesn't count against the hourly downloads. The temporary file is always deleted, and any left over are removed at startup. A site admin can adjust the number of simultaneous packings, notes per download, downloads per person, queue size, longest queue wait and idle limit in **Site admin → Site limits**, without restarting.
 
 - **MCP points whole-note rewrites to `open_notes_as_files`.** `replace_all` needs the whole note's fingerprint, which only an earlier `edit_note` reply carries, so an assistant rewriting a note it hadn't just edited fell back to rewriting it section by section. `edit_note`'s description now sends it to `open_notes_as_files` when it has that tool and a shell. That tool's `next` instructions now say to fetch a note right before rewriting it, that changes made with `edit_note` since the fetch, the assistant's own included, make the copy refuse changes to the note's text or title, and to save files as UTF-8 (by default Windows PowerShell's `Out-File` and `>` write UTF-16, and its `Set-Content` the system's ANSI code page). See [MCP](docs/mcp.md#edit_note).
 

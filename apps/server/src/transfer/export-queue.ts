@@ -1,16 +1,20 @@
 /**
- * Server-side queue for whole-range exports. At most `concurrency` packings run at once; the rest wait here, so a
- * curl client just waits a bit longer. Waiters are served round-robin by user (not first come, first served), a user
- * holds at most `perUser` entries (queued + running), and a full queue or a too-long wait rejects (the route turns
- * that into 429). A waiter whose client goes away (abort signal) leaves the queue. All limits are read through
- * `limits()` on every decision, so an admin change applies at once (call `kick()` after a change so a raised
- * concurrency starts waiters immediately). A ticket's `release()` works only once.
+ * A person's count covers a download until its last byte is sent (the temp file stays on disk until then), while the
+ * packing slot is freed as soon as packing ends, so a slow reader costs disk, not everyone else's turn.
+ * Limits are read on every decision; call `kick()` after a change so a raised concurrency starts waiters at once.
  */
 export interface ExportQueueLimits {
   concurrency: number;
   perUser: number;
   queueMax: number;
   waitMs: number;
+}
+
+export interface ExportTicket {
+  /** Frees the packing slot (once). */
+  endPacking(): void;
+  /** Frees the slot if still held, and the person's count (once). */
+  release(): void;
 }
 
 export type ExportQueueRejection = "user_busy" | "queue_full" | "wait_timeout" | "aborted";
@@ -46,8 +50,8 @@ export class ExportQueue {
     return this.waitingCount;
   }
 
-  /** Resolves with a one-shot release once a packing slot is held. Rejects with `ExportQueueError`. */
-  acquire(userId: string, signal?: AbortSignal): Promise<() => void> {
+  /** Resolves with a ticket once a packing slot is held. Rejects with `ExportQueueError`. */
+  acquire(userId: string, signal?: AbortSignal): Promise<ExportTicket> {
     const lim = this.limits();
     if (signal?.aborted) return Promise.reject(new ExportQueueError("aborted"));
     if ((this.perUserCount.get(userId) ?? 0) >= lim.perUser) return Promise.reject(new ExportQueueError("user_busy"));
@@ -97,14 +101,23 @@ export class ExportQueue {
     }
   }
 
-  private releaseOf(userId: string): () => void {
-    let done = false;
-    return () => {
-      if (done) return;
-      done = true;
+  private releaseOf(userId: string): ExportTicket {
+    let packing = true;
+    let counted = true;
+    const endPacking = () => {
+      if (!packing) return;
+      packing = false;
       this.active--;
-      this.bump(userId, -1);
       this.kick();
+    };
+    return {
+      endPacking,
+      release: () => {
+        endPacking();
+        if (!counted) return;
+        counted = false;
+        this.bump(userId, -1);
+      },
     };
   }
 

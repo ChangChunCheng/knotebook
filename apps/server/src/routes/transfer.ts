@@ -32,7 +32,7 @@ import { deriveTransferKey, transferKeyId } from "../transfer/base-hash.js";
 import { insertBases, pruneBases } from "../transfer/bases.js";
 import { buildNoteFile } from "../transfer/note-file.js";
 import { sanitizeTitle } from "../transfer/paths.js";
-import { ExportQueue, ExportQueueError, type ExportQueueRejection } from "../transfer/export-queue.js";
+import { ExportQueue, ExportQueueError, type ExportQueueRejection, type ExportTicket } from "../transfer/export-queue.js";
 import { EXPORT_BUSY_RETRY_AFTER_S, TRANSFER_EXPORT_MAX_NOTES, cleanExportDir, streamExport, type ExportTestHooks } from "../transfer/export-stream.js";
 import type { SiteLimits } from "../site-limits/store.js";
 import { inRangeIds, layoutOf, rangeGone, visibleNotes, visibleTree } from "../transfer/range.js";
@@ -151,21 +151,20 @@ export function transferRoutes(deps: TransferRouteDeps) {
     const site = publicUrlIssuer(deps.config.publicUrl);
 
     // Order is a contract: scope object gone → 403 (no limiter, no slot) → queue (per-user cap, queue full or waited too long → 429 Retry-After: 30, no charge; client gone while waiting → leaves the queue)
-    // → charge transferExport (short → release slot + 429) → names and range filter; over the per-package note cap → 413 before streaming → hijack → pack to a temp file (slot released when packing ends) → send.
-    // Every exit after taking the slot releases it.
+    // → scope object gone again (the wait can be long) → 403 → charge transferExport (short → 429) → names and range filter; over the per-package note cap → 413 before streaming → hijack
+    // → pack to a temp file (slot freed when packing ends) → send (person's count freed after). Every exit after taking the slot releases the ticket.
     // `exposeHeadRoute: false`: Fastify 5 adds HEAD for GET, and HEAD would run the full export, charge and take the slot.
     app.get("/api/transfer/export", { preHandler: requireBulkRead, exposeHeadRoute: false }, async (request: FastifyRequest, reply: FastifyReply) => {
       const userId = request.user!.id;
       const bt = request.bulkTransfer!;
-      const tree = await visibleTree(deps.db, userId);
-      if (await rangeGone(deps.db, userId, bt.range, tree)) return sendError(reply, 403, "forbidden", RANGE_GONE_MESSAGE);
+      if (await rangeGone(deps.db, userId, bt.range, await visibleTree(deps.db, userId))) return sendError(reply, 403, "forbidden", RANGE_GONE_MESSAGE);
       // While queued nothing is written, so a disconnect is only seen on reply.raw's close (see routes/ai.ts).
       const waitAbort = new AbortController();
       const onWaitClose = () => waitAbort.abort();
       reply.raw.once("close", onWaitClose);
-      let release: () => void;
+      let ticket: ExportTicket;
       try {
-        release = await queue.acquire(userId, waitAbort.signal);
+        ticket = await queue.acquire(userId, waitAbort.signal);
       } catch (err) {
         if (!(err instanceof ExportQueueError)) throw err;
         if (err.reason === "aborted") {
@@ -177,15 +176,17 @@ export function transferRoutes(deps: TransferRouteDeps) {
       } finally {
         reply.raw.removeListener("close", onWaitClose);
       }
-      if (!deps.limiters.transferExport.consume(userId)) {
-        release();
-        const waitMs = deps.limiters.transferExport.retryAfterMs(userId);
-        reply.header("retry-after", String(retryAfterSeconds(waitMs)));
-        return sendError(reply, 429, "too_many_requests", exportRateLimitedMessage(waitMs));
-      }
       let streaming = false;
       const started = Date.now();
       try {
+        // The tree read before queueing can be minutes old: look again now that the slot is ours.
+        const tree = await visibleTree(deps.db, userId);
+        if (await rangeGone(deps.db, userId, bt.range, tree)) return sendError(reply, 403, "forbidden", RANGE_GONE_MESSAGE);
+        if (!deps.limiters.transferExport.consume(userId)) {
+          const waitMs = deps.limiters.transferExport.retryAfterMs(userId);
+          reply.header("retry-after", String(retryAfterSeconds(waitMs)));
+          return sendError(reply, 429, "too_many_requests", exportRateLimitedMessage(waitMs));
+        }
         const exportedAt = new Date();
         const layout = layoutOf({ notes: await visibleNotes(deps.db, userId), ...tree }, bt.range);
         const maxNotes = deps.siteLimits.get("exportMaxNotes");
@@ -206,7 +207,8 @@ export function transferRoutes(deps: TransferRouteDeps) {
           layout,
           site,
           exportedAt,
-          release,
+          endPacking: ticket.endPacking,
+          release: ticket.release,
           idleMs: deps.siteLimits.get("exportIdleMs"),
           ...(deps.exportTmpDir === undefined ? {} : { tmpDir: deps.exportTmpDir }),
           hooks: deps.testHooks,
@@ -217,14 +219,14 @@ export function transferRoutes(deps: TransferRouteDeps) {
         request.log.warn({ ...pgErrorSummary(err) }, "整包匯出串流前失敗");
         reply.raw.destroy();
         // Release before onExportEnd (same order as streamExport's finally); the release in finally is idempotent.
-        release();
+        ticket.release();
         deps.testHooks?.onExportEnd?.("aborted");
         request.log.info(
           { userId, tokenId: bt.parentTokenId, range: bt.range, notes: 0, skipped: 0, notMergeable: 0, bytes: 0, ms: Date.now() - started, outcome: "aborted" },
           "bulk transfer export",
         );
       } finally {
-        release();
+        ticket.release();
       }
     });
 

@@ -8,11 +8,10 @@
  * `routes/ai.ts`). The outcome is fixed at the moment of decision: abort sets `aborted` before
  * destroy, `done` is set when `finish()` resolves, and the close handler sets `client_closed`
  * only if no outcome is set and `!writableFinished`, otherwise it only aborts (idempotent).
- * Two phases. Pack: the tar.gz is written to a temp file while the queue slot is held; the slot is released as
- * soon as packing ends (whatever the outcome). Send: the temp file is streamed to the client (`sendFile`) with an
- * idle limit, so a client that never reads can't hold anything but its own connection. The temp file is deleted on
- * every path (done, error, disconnect, idle timeout); `cleanExportDir` clears leftovers at startup.
- * finally: release the slot → delete the temp file → `onExportEnd` → prune bases only on `done` → one info log
+ * Packing goes to a temp file and sends afterwards: a client that never reads then costs only its own
+ * connection and one file, and the packing slot is freed first. The person's count is held until the send ends,
+ * so the files on disk per person stay bounded.
+ * finally: delete the temp file → release the ticket → `onExportEnd` → prune bases only on `done` → one info log
  * line (counts and ids only, never titles, paths, tokens or content).
  */
 import { createWriteStream } from "node:fs";
@@ -58,7 +57,7 @@ export const EXPORT_TMP_DIR = join(tmpdir(), "knotebook-exports");
 /** Startup: drop temp files a crashed process left behind, and make sure the directory exists. */
 export async function cleanExportDir(dir: string = EXPORT_TMP_DIR): Promise<void> {
   await rm(dir, { recursive: true, force: true });
-  await mkdir(dir, { recursive: true });
+  await mkdir(dir, { recursive: true, mode: 0o700 });
 }
 
 export type ExportOutcome = "done" | "aborted" | "client_closed" | "idle_timeout";
@@ -71,7 +70,7 @@ export interface ExportTestHooks {
   /** The message deliberately carries content, to catch a failed branch that logs the raw err. */
   forceFailNote?(noteId: string): string | undefined;
   onClientClose?(): void;
-  beforeStream?(): void;
+  beforeStream?(): Promise<void> | void;
   referencesBudget?: number;
 }
 
@@ -89,7 +88,9 @@ export interface StreamExportParams {
   layout: Layout;
   site: string;
   exportedAt: Date;
-  /** Frees the queue slot; called as soon as packing ends. */
+  /** Frees the packing slot; called as soon as packing ends. */
+  endPacking: () => void;
+  /** Frees the person's count too; called when the send ends, whatever the outcome. */
   release: () => void;
   /** Directory for the temp file (default `EXPORT_TMP_DIR`). */
   tmpDir?: string;
@@ -111,9 +112,10 @@ export async function streamExport(p: StreamExportParams): Promise<void> {
   let outcome = null as ExportOutcome | null;
   const tmpDir = p.tmpDir ?? EXPORT_TMP_DIR;
   const tmpPath = join(tmpDir, `${randomUUID()}.tar.gz`);
-  await mkdir(tmpDir, { recursive: true }).catch(() => {});
-  const file = createWriteStream(tmpPath);
-  file.on("error", () => {});
+  await mkdir(tmpDir, { recursive: true, mode: 0o700 }).catch(() => {});
+  const file = createWriteStream(tmpPath, { flags: "wx", mode: 0o600 });
+  // Without this a full disk would end as a silent abort.
+  file.on("error", err => p.log.warn({ code: (err as NodeJS.ErrnoException).code }, "export temp file write failed"));
   const writer = new TarGzWriter(file, { mtime: p.exportedAt });
   const onClose = () => {
     p.hooks?.onClientClose?.();
@@ -127,6 +129,13 @@ export async function streamExport(p: StreamExportParams): Promise<void> {
     if (outcome === null) outcome = "aborted";
     writer.abort(new Error("export aborted"));
     raw.destroy();
+  };
+
+  // The token row still exists (revoking it or its parent cascades) and the user gate passes; expiry is deliberately not checked: it doesn't abort a stream already started.
+  const stillAllowed = async (): Promise<boolean> => {
+    const [tok] = await p.db.select({ id: transferTokens.id }).from(transferTokens).where(eq(transferTokens.id, p.tokenId)).limit(1);
+    const g = tok === undefined ? null : await p.gate.checkUser(p.userId);
+    return g !== null && g.status === "ok" && !g.user.mustChangePassword;
   };
 
   const order = [...p.layout.files.entries()].sort((a, b) => (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0));
@@ -156,10 +165,7 @@ export async function streamExport(p: StreamExportParams): Promise<void> {
       if (outcome !== null) break;
       await p.hooks?.beforeBatch?.(b);
       if (outcome !== null) break;
-      // The token row still exists (revoking it or its parent cascades) and the user gate passes; expiry is deliberately not checked: it doesn't abort a stream already started.
-      const [tok] = await p.db.select({ id: transferTokens.id }).from(transferTokens).where(eq(transferTokens.id, p.tokenId)).limit(1);
-      const g = tok === undefined ? null : await p.gate.checkUser(p.userId);
-      if (g === null || g.status !== "ok" || g.user.mustChangePassword) {
+      if (!(await stillAllowed())) {
         abortStream();
         break;
       }
@@ -235,13 +241,16 @@ export async function streamExport(p: StreamExportParams): Promise<void> {
       await writer.addFile(".knotebook/manifest.json", Buffer.from(JSON.stringify(manifest, null, 2) + "\n", "utf8"));
       await writer.finish();
       // Packing is over: free the slot before the (possibly slow) send.
-      p.release();
+      p.endPacking();
       raw.removeListener("close", onClose);
+      await p.hooks?.beforeStream?.();
       if (raw.destroyed) {
         outcome = "client_closed";
+      } else if (!(await stillAllowed())) {
+        // The archive may have waited on disk for a long time: a revoked token or a blocked account gets nothing.
+        abortStream();
       } else {
         const size = (await stat(tmpPath)).size;
-        p.hooks?.beforeStream?.();
         raw.writeHead(200, {
           "content-type": "application/gzip",
           "content-disposition": `attachment; filename="${exportFileName(p.exportedAt)}"`,
@@ -263,11 +272,12 @@ export async function streamExport(p: StreamExportParams): Promise<void> {
   } finally {
     const final: ExportOutcome = outcome ?? "aborted";
     if (outcome === null) abortStream();
-    p.release();
     raw.removeListener("close", onClose);
     writer.abort(new Error("export finished"));
     file.destroy();
     await rm(tmpPath, { force: true }).catch(() => {});
+    // After the delete: the person's count is what bounds the temp files on disk.
+    p.release();
     p.hooks?.onExportEnd?.(final);
     if (final === "done") pruneBases(p.db, p.log, p.userId, manifestNotes.map(n => n.id));
     p.log.info(

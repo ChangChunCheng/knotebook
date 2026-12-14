@@ -306,7 +306,7 @@
         },
         "exportConcurrency": {
           "label": "同時打包數",
-          "description": "同時打包的批次下載數。其他下載在伺服器排隊等候。"
+          "description": "同時打包的批次下載數。其他下載在伺服器排隊等候。建議不要超過 CPU 核心數。"
         },
         "exportMaxNotes": {
           "label": "每包篇數上限",
@@ -314,7 +314,7 @@
         },
         "exportPerUser": {
           "label": "每人同時下載上限",
-          "description": "每人排隊加進行中的下載數上限。"
+          "description": "每人排隊加進行中的下載數上限。每個下載在送出前都會在伺服器磁碟上佔一個暫存檔。"
         },
         "exportQueueMax": {
           "label": "下載佇列上限",
@@ -322,7 +322,7 @@
         },
         "exportQueueWaitMs": {
           "label": "下載排隊最長等待",
-          "description": "下載在佇列中最久等多久，超過會收到忙碌回應。"
+          "description": "下載在佇列中最久等多久，超過會收到忙碌回應。若伺服器前面有反向代理，代理的讀取逾時（nginx 的 proxy_read_timeout 預設 60 秒）至少要等於這個值加上最長的打包時間；否則代理會先切斷請求，使用者看到的是代理的 504 頁面，而不是忙碌回應。"
         },
         "exportIdleMs": {
           "label": "傳輸閒置上限",
