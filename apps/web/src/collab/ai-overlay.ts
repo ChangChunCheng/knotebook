@@ -90,8 +90,9 @@ export function showAiOverlay(view: Any, blockIds: readonly string[]): HTMLEleme
   const host = document.createElement("div");
   host.className = AI_OVERLAY_HOST_CLASS;
   host.contentEditable = "false";
-  // The note editor's table handles and side menu only check that the target is inside the editor DOM, so mouse events from the
-  // preview would be taken for events on the note's blocks (a preview block can even share an id with a note block).
+  // The note editor's table handles only check that the target is inside the editor DOM, so mouse events from the preview would be
+  // taken for events on the note's blocks. The side menu's mousemove listener is a capture-phase listener on
+  // the document root, so it still runs; it finds no note block for the preview's ids and shows nothing.
   for (const type of ["mousemove", "mousedown", "dragstart"]) host.addEventListener(type, (e) => e.stopPropagation());
   hostCounter += 1;
   view.dispatch(view.state.tr.setMeta(META, { blockIds: [...blockIds], host, key: String(hostCounter) }).setMeta("addToHistory", false));

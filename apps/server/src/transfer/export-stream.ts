@@ -3,9 +3,10 @@
  * 50. Each batch: checkpoint (token row still there + user gate) → re-query the batch with the
  * same visibility and scope (gone or out of scope → `skipped: gone`) → build and write entries
  * (with backpressure), yield → one INSERT of bases. A failed checkpoint or base insert aborts.
- * Abort = `writer.abort()` + `reply.raw.destroy()` with no tar/gzip/chunked trailer (curl
- * exits 18). Client disconnect is detected on `reply.raw`'s close, not `request.raw` (see
- * `routes/ai.ts`). The outcome is fixed at the moment of decision: abort sets `aborted` before
+ * Abort = `writer.abort()` + `reply.raw.destroy()`: while packing nothing has been sent yet, so
+ * the client gets an empty reply; while sending, the connection ends short of the
+ * `content-length`. Client disconnect is detected on `reply.raw`'s close, not `request.raw`
+ * (see `routes/ai.ts`). The outcome is fixed at the moment of decision: abort sets `aborted` before
  * destroy, `done` is set when `finish()` resolves, and the close handler sets `client_closed`
  * only if no outcome is set and `!writableFinished`, otherwise it only aborts (idempotent).
  * Packing goes to a temp file and sends afterwards: a client that never reads then costs only its own

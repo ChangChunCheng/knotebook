@@ -10,15 +10,10 @@ import { ADMIN, chooseSelectOption, adminNav, createNote, editorLocator, loginAs
 const RUN_ID = Date.now();
 const PROVIDER_NAME = `E2E Overlay Provider ${RUN_ID}`;
 const REWRITTEN_TEXT = "E2E rewritten text"; // FINAL_CONTENT of e2e/stubs/ai-stub.mjs
-const SHOTS = process.env.OVERLAY_SHOTS ?? "";
 
 test.describe.configure({ mode: "serial" });
 
 const para = (n: number) => `Overlay paragraph ${n} for the in-note preview check.`;
-
-async function shot(page: Page, name: string): Promise<void> {
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` });
-}
 
 async function writeParagraphs(page: Page, paragraphs: string[]): Promise<void> {
   const editor = editorLocator(page);
@@ -106,9 +101,7 @@ test("preview appears in place after the anchored blocks, blocks dimmed, doc unc
 
     await selectBlocks(page, paragraphs[1]!, 2);
     const box = await openBox(page);
-    await shot(page, "01-box-open");
     await run(page, box);
-    await shot(page, "02-result");
 
     // Placement: host is inside the editor, directly after the last anchored block, before paragraph 3.
     await expect(host(page)).toHaveCount(1);
@@ -132,7 +125,6 @@ test("preview appears in place after the anchored blocks, blocks dimmed, doc unc
     await expect(host(page)).toHaveCount(0);
     await expect(editorLocator(page).locator(".kb-ai-overlay-target")).toHaveCount(0);
     expect(await noteBlocks(page)).toEqual(before);
-    await shot(page, "03-after-discard");
 
     // Typing still works afterwards.
     await editorLocator(page).getByText(paragraphs[5]!, { exact: true }).click();
@@ -166,7 +158,6 @@ test("Apply replaces the anchored blocks, removes the overlay, and one undo rest
     expect(after).not.toContain(paragraphs[1]!);
     expect(after).toContain(paragraphs[0]!);
     expect(after).toContain(paragraphs[4]!);
-    await shot(page, "04-after-apply");
 
     await page.keyboard.press("ControlOrMeta+z");
     await expect.poll(async () => noteBlocks(page)).toEqual(before);
@@ -215,7 +206,6 @@ test("other blocks stay usable while the preview shows; Escape closes it; a coll
     await page.keyboard.type(" LOCAL");
     await expect(editorLocator(page)).toContainText(`${paragraphs[6]} LOCAL`);
     await expect(editorLocator(other)).toContainText(`${paragraphs[6]} LOCAL`, { timeout: 10_000 });
-    await shot(page, "05-typing-elsewhere");
     // Typing elsewhere does not close the box, and the preview stays with it.
     await expect(box).toBeVisible();
     await expect(host(page)).toHaveCount(1);
@@ -223,8 +213,6 @@ test("other blocks stay usable while the preview shows; Escape closes it; a coll
     await page.keyboard.press("Escape");
     await expect(box).toBeHidden();
     await expect(host(page)).toHaveCount(0);
-    // Scrolling works with the note.
-    await page.evaluate(() => document.querySelector('[data-testid="note-editor"]')?.closest(".overflow-y-auto")?.scrollBy(0, 200));
   } finally {
     await ctxA.close();
     await ctxB.close();
@@ -253,7 +241,7 @@ test("screen readers: the preview is a named group and Apply points to it", asyn
   }
 });
 
-test("hovering a table in the preview does not bring up the note's table handles or throw", async ({ browser }) => {
+test("hovering a table in the preview does not bring up the note's table handles or side menu, or throw", async ({ browser }) => {
   const context = await browser.newContext();
   await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: E2E_ORIGIN });
   try {
@@ -280,6 +268,8 @@ test("hovering a table in the preview does not bring up the note's table handles
     const plain = editor.getByText("Plain line above the table", { exact: true });
     await plain.hover();
     await expect(page.locator(".bn-table-handle, .bn-extend-button")).toHaveCount(0);
+    // Positive control: over a note block the side menu does show buttons, so the check below is not vacuous.
+    await expect(page.locator(".bn-side-menu button").first()).toBeVisible();
     const previewTable = host(page).locator("table");
     await expect(previewTable).toHaveCount(1); // the original table is shown as the deleted block
     const cell = previewTable.getByText("TblB", { exact: true });
@@ -287,6 +277,8 @@ test("hovering a table in the preview does not bring up the note's table handles
     await page.mouse.move((await cell.boundingBox())!.x + 5, (await cell.boundingBox())!.y + 8, { steps: 6 });
     await page.waitForTimeout(500);
     await expect(page.locator(".bn-table-handle, .bn-extend-button")).toHaveCount(0);
+    // The side menu still sees the hover, but the preview's block ids are not in the note, so it must show no buttons.
+    await expect(page.locator(".bn-side-menu button")).toHaveCount(0);
     expect(errors.filter((m) => !m.includes("ResizeObserver loop")), "pageerror").toEqual([]);
   } finally {
     await context.close();
@@ -338,7 +330,6 @@ for (const [label, viewport, colorScheme] of [
       await selectBlocks(page, paragraphs[1]!, 2);
       const box = await openBox(page);
       await run(page, box);
-      await shot(page, `06-${label}`);
       const r = (await host(page).boundingBox())!;
       expect(r.x).toBeGreaterThanOrEqual(-1);
       expect(r.x + r.width).toBeLessThanOrEqual(viewport.width + 1);
