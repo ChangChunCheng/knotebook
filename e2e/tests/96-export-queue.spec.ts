@@ -50,7 +50,8 @@ test("96-1 the bulk download rows are on Site limits in English and 繁體中文
   await section.getByRole("button", { name: "Save", exact: true }).click();
   await expect(perPerson.getByText("Adjusted")).toBeVisible();
   const saved = await admin.get("/api/admin/limits");
-  expect(JSON.stringify(await saved.json())).toContain("exportPerUser");
+  const { items } = (await saved.json()) as { items: { key: string; value: number; source: string }[] };
+  expect(items.find(i => i.key === "exportPerUser")).toMatchObject({ value: 2, source: "admin" });
   await perPerson.getByRole("button", { name: "Restore default" }).click();
   await expect(perPerson.getByText("Adjusted")).toHaveCount(0);
   await ctxEn.close();
