@@ -156,7 +156,7 @@ export const CONTENT_READ_LIMIT = { limit: SITE_LIMITS.rateContentRead.default, 
 // Shared by MCP search_notes and GET /api/search. Not shared with CONTENT_READ_LIMIT: search cost grows with the visible text, and sharing would let paged AI reads and sidebar typing starve each other.
 export const SEARCH_LIMIT = { limit: SITE_LIMITS.rateSearch.default, windowMs: 60_000 } as const;
 
-// Charged after the site-wide export slot is taken (transfer/export-slot.ts, which also caps the site at 1 concurrent export).
+// Charged once the export queue (transfer/export-queue.ts) has granted a packing slot, so a request that is refused or gives up while waiting is not charged.
 export const TRANSFER_EXPORT_LIMIT = { limit: SITE_LIMITS.rateTransferExport.default, windowMs: 3_600_000 } as const;
 
 // One unit, charged inside the queue, only for regions to apply, a rename-only change or a create; zero regions, identical resends and deduped creates charge tokenRead instead.

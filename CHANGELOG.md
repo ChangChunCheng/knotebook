@@ -9,7 +9,14 @@ Releases before 0.19 are in [`docs/changelog/`](docs/changelog/), one file per m
 
 ## [Unreleased]
 
-_Nothing yet._
+### Upgrade notes
+
+- **Behind a reverse proxy, raise its read timeout.** A bulk download now waits its turn on the server and is packed before the first byte is sent, so the proxy's read timeout (`proxy_read_timeout` in nginx, 60 seconds by default) must be at least the longest queue wait (45 seconds by default) plus the longest packing time. If it is shorter, the proxy cuts the request and the person gets its 504 page instead of the server's `429`. See [Self-hosting](docs/self-hosting.md#uploads).
+- **Bulk downloads write a temporary file.** Each queued or running download keeps one archive in the system temporary directory (`knotebook-exports`) until it is sent; make sure that disk has room (see [Site limits](docs/self-hosting.md#site-limits)).
+
+### Changed
+
+- **Bulk downloads now wait their turn on the server** (#396). Instead of answering `429` when another download is running, the server queues the request (people take turns) and the `curl` command simply waits longer. A download is packed into a temporary file first and the packing place is freed as soon as it is packed, so a client that stops reading can no longer hold up everyone else; it is cut off after a minute without progress. A person can have one download queued or running until it is sent; a full queue or a too-long wait still answers `429`, which doesn't count against the hourly downloads. The token and the account are checked once more just before sending. The temporary file is always deleted, and any left over are removed at startup. A site admin can adjust the number of simultaneous packings (1 by default), notes per download, downloads per person, queue size, longest queue wait (45 seconds by default) and idle limit in **Site admin → Site limits**, without restarting. See [Self-hosting](docs/self-hosting.md#site-limits) and the [known limitation](docs/known-limitations/bulk-transfer.md).
 
 ## [0.21.0] - 2026-12-13
 

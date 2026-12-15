@@ -58,7 +58,7 @@ export const ERROR_CODES = [
   "too_many_blocks",
   // The generic 413 for a body over `bodyLimit` (app.ts clientErrorCode); uploads send `file_too_large` themselves.
   "content_too_large",
-  // Over 3,000 notes (TRANSFER_EXPORT_MAX_NOTES); sent before streaming starts.
+  // Over the notes-per-download limit (3,000 by default, `exportMaxNotes`); sent before streaming starts.
   "too_many_notes",
   "not_mergeable",
   "base_unavailable",
