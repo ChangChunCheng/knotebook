@@ -457,6 +457,8 @@ describe("changes midway, checkpoints, abort, bases", () => {
     const done = await exportRaw(ctx.baseUrl, await tokenFor(ctx, u.id));
     expect(done.complete).toBe(true);
     expect((await basesOf(ctx.db, { userId: u.id })).length).toBe(filesOf(readTarGz(done.body)).length);
+    // onExportEnd fires after the last byte is sent, so wait for the first export's outcome before clearing it.
+    await vi.waitFor(() => expect(ends).toEqual(["done"]));
     await ctx.db.execute(sql`delete from transfer_bases`);
     after = 0;
     ends.length = 0;

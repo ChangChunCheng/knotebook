@@ -147,7 +147,8 @@ describe("export queue", () => {
     expect(JSON.parse(r.body.toString("utf8")).error).toEqual({ code: "too_many_requests", message: EXPORT_USER_BUSY_MESSAGE });
     h.g.open();
     expect((await pa).status).toBe(200);
-    expect((await exportRaw(ctx.baseUrl, A2)).status).toBe(200);
+    // The response ends before the server deletes the temp file and returns A's slot, so the first retry can still see user_busy.
+    await vi.waitFor(async () => expect((await exportRaw(ctx.baseUrl, A2)).status).toBe(200));
   });
 
   it("a client that disconnects while queued leaves the queue: its export never runs", async () => {
