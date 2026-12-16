@@ -60,24 +60,10 @@ test.beforeAll(async ({ browser }) => {
     const dialog = page.getByRole("dialog", { name: "Share note" });
     const publicRadio = dialog.getByRole("radio", { name: /^Public link/ });
     await expect(publicRadio).toBeEnabled();
-    // A click right after the dialog opens can be swallowed in a slow run (CI: the radio kept focus but stayed unchecked), so retry until it holds.
-    await expect(async () => {
-      await publicRadio.click();
-      await expect(publicRadio).toBeChecked({ timeout: 3_000 });
-    }).toPass({ timeout: 30_000 });
-    // Once public sharing is on, the read-only "Public link URL" can switch to the editable "Custom public link" (an alias), so accept either form.
-    let ref = "";
-    await expect(async () => {
-      const tokenInput = dialog.getByLabel("Public link URL");
-      if (await tokenInput.count()) {
-        ref = await tokenInput.inputValue();
-      } else {
-        const prefix = await dialog.locator("#share-public-slug-prefix").innerText();
-        const slug = await dialog.getByLabel("Custom public link", { exact: true }).inputValue({ timeout: 2_000 });
-        ref = slug ? `${prefix.replace(/^\/p\//, "")}${slug}` : "";
-      }
-      expect(ref).not.toBe("");
-    }).toPass({ timeout: 30_000 });
+    const publish = page.waitForResponse((res) => res.url().endsWith("/public-link") && res.request().method() === "PUT");
+    await publicRadio.check();
+    expect((await publish).status()).toBe(200);
+    const ref = await dialog.getByLabel("Public link URL").inputValue();
     publicUrl = `/p/${ref}`;
     await expect(async () => {
       const res = await page.request.get(`/api/public/notes/${ref}`);
