@@ -237,9 +237,14 @@ describe("413, bucket", () => {
   }, 120_000);
 
   it("transferExport limit 1 -> second request 429 + Retry-After >= 1 + message gives minutes (window just opened: 60 minutes)", async () => {
-    const ctx = await buildCollabTestApp({ limiters: { transferExport: new FixedWindowLimiter({ limit: 1, windowMs: 3_600_000 }) } });
+    const ends: ExportOutcome[] = [];
+    const ctx = await buildCollabTestApp({
+      transferTestHooks: { onExportEnd: o => void ends.push(o) },
+      limiters: { transferExport: new FixedWindowLimiter({ limit: 1, windowMs: 3_600_000 }) },
+    });
     const { b } = await userWithBulk(ctx);
     expect((await exportRaw(ctx.baseUrl, b.token)).status).toBe(200);
+    await vi.waitFor(() => expect(ends).toEqual(["done"]));
     const r = await exportRaw(ctx.baseUrl, b.token);
     expect(r.status).toBe(429);
     expect(String(r.headers["retry-after"])).toMatch(/^[1-9]\d*$/);
@@ -457,6 +462,8 @@ describe("changes midway, checkpoints, abort, bases", () => {
     const done = await exportRaw(ctx.baseUrl, await tokenFor(ctx, u.id));
     expect(done.complete).toBe(true);
     expect((await basesOf(ctx.db, { userId: u.id })).length).toBe(filesOf(readTarGz(done.body)).length);
+    // onExportEnd fires after the last byte is sent, so wait for the first export's outcome before clearing it.
+    await vi.waitFor(() => expect(ends).toEqual(["done"]));
     await ctx.db.execute(sql`delete from transfer_bases`);
     after = 0;
     ends.length = 0;
