@@ -16,7 +16,7 @@ import { seedFolder, seedManyNotesInFolder, seedPlacement, setNoteFolder } from 
 import { seedSpaceItem } from "./storage-helpers.js";
 import { readTarGz, type TarEntry } from "./tar-read.js";
 import type { BulkRange } from "../src/auth/transfer-token.js";
-import { basesOf, callTool, exportRaw, gate, issueBulkDirect, parseNoteFile, seedBlocks, seedMd } from "./bulk-transfer-helpers.js";
+import { basesOf, callTool, exportRaw, exportRawWhenFree, gate, issueBulkDirect, parseNoteFile, seedBlocks, seedMd } from "./bulk-transfer-helpers.js";
 
 type Ctx = Awaited<ReturnType<typeof buildCollabTestApp>>;
 const PASSWORD = "correct horse battery staple";
@@ -182,7 +182,7 @@ describe("archive shape", () => {
     await seedPlacement(ctx.db.$client, u.id, sh.id, sf.id);
     const g = await seedGroup(ctx.db, "G", [{ userId: u.id, role: "member" }]);
     const gn = await seedNote(ctx.db, { groupId: g.id }, { title: "gn" });
-    const filesFor = async (range: BulkRange) => filesOf(readTarGz((await exportRaw(ctx.baseUrl, await tokenFor(ctx, u.id, range))).body)).map(e => e.path);
+    const filesFor = async (range: BulkRange) => filesOf(readTarGz((await exportRawWhenFree(ctx.baseUrl, await tokenFor(ctx, u.id, range))).body)).map(e => e.path);
     expect(await filesFor({ kind: "personal" })).toEqual(["My notes/P1/P2/inP2.md", "My notes/top.md"]);
     expect(await filesFor({ kind: "shared" })).toEqual(["Shared with me/SF/sh.md"]);
     expect(await filesFor({ kind: "group", groupId: g.id })).toEqual(["Groups/G/gn.md"]);
@@ -202,9 +202,9 @@ describe("archive shape", () => {
     await setNoteFolder(ctx.db.$client, n1.id, f1.id);
     const n2 = await seedNote(ctx.db, { ownerId: u.id }, { title: "two" });
     await setNoteFolder(ctx.db.$client, n2.id, f2.id);
-    const all = filesOf(readTarGz((await exportRaw(ctx.baseUrl, await tokenFor(ctx, u.id))).body)).map(e => e.path);
+    const all = filesOf(readTarGz((await exportRawWhenFree(ctx.baseUrl, await tokenFor(ctx, u.id))).body)).map(e => e.path);
     expect(all).toEqual(["My notes/a_b (2)/two.md", "My notes/a_b/one.md"]);
-    const sub = readTarGz((await exportRaw(ctx.baseUrl, await tokenFor(ctx, u.id, { kind: "folder", folderId: f2.id }))).body);
+    const sub = readTarGz((await exportRawWhenFree(ctx.baseUrl, await tokenFor(ctx, u.id, { kind: "folder", folderId: f2.id }))).body);
     expect(filesOf(sub).map(e => e.path)).toEqual(["My notes/a_b (2)/two.md"]);
     expect(sub.filter(e => e.type === "dir").map(e => e.path)).toEqual(["My notes", "My notes/a_b (2)"]);
   });
@@ -632,7 +632,7 @@ describe("log does not leak content", () => {
       await pool.query(`create trigger wb1_e21_trg before insert on transfer_bases for each row execute function wb1_e21_fail()`);
     };
     try {
-      const ab = await exportRaw(ctx.baseUrl, await tokenFor(ctx, u.id)).catch(() => null);
+      const ab = await exportRawWhenFree(ctx.baseUrl, await tokenFor(ctx, u.id)).catch(() => null);
       expect(ab === null || !ab.complete).toBe(true);
     } finally {
       await pool.query("drop trigger if exists wb1_e21_trg on transfer_bases");
@@ -663,7 +663,7 @@ describe("references in the manifest are capped in bytes", () => {
       await ctx.db.insert(noteReferences).values({ noteId: note.id, targetItemId: await seedSpaceItem(ctx.db, space, { url }) });
     }
     const manifestNotes = async () => {
-      const m = manifestOf(readTarGz((await exportRaw(ctx.baseUrl, await tokenFor(ctx, u.id))).body));
+      const m = manifestOf(readTarGz((await exportRawWhenFree(ctx.baseUrl, await tokenFor(ctx, u.id))).body));
       return new Map((m.notes as Array<{ id: string; references: unknown[]; referencesTruncated?: true }>).map(n => [n.id, n]));
     };
 
