@@ -144,6 +144,9 @@ export const KATEX_CSS_MARKERS = ['.katex-display', 'KaTeX_Main'];
 export const MATH_I18N_MARKER = 'sourceFallback';
 // The key as it looks inside the bundled JSON object (key, colon, string value). A bare key also appears in code that only calls t("note.math.sourceFallback"), e.g. the presentation, which says nothing about the pack. Relies on the minifier wrapping the value in double quotes; a value containing `"` may make it switch quotes and turn the check red.
 export const MATH_I18N_PACK_SHAPE = `${MATH_I18N_MARKER}:"`;
+// A versions.menu.* key that lives only in note-page.en.json (strings for UI reachable only through NotePage or the transfer dialog); in entry means note-page-strings is statically imported.
+export const NOTE_PAGE_I18N_MARKER = 'baseNotDeletable';
+export const NOTE_PAGE_I18N_PACK_SHAPE = `${NOTE_PAGE_I18N_MARKER}:"`;
 // Lazy chunks that must not reach KaTeX through static imports: KaTeX loads only when a formula is drawn.
 export const KATEX_FREE_CLOSURE_RES = [NOTEPAGE_RE, /^PublicNotePage-[A-Za-z0-9_-]+\.js$/, PRESENTATION_RE];
 const STATIC_IMPORT_RE = /(?:\bfrom\s*|\bimport\s*)["']\.\/([^"']+\.js)["']/g;
@@ -669,6 +672,15 @@ export function checkBundleSize(assetsDir, { maxEntryBytes = MAX_ENTRY_BYTES } =
   }
   if (!jsNames.some(n => n !== entryName && readFileSync(join(assetsDir, n), 'utf8').includes(MATH_I18N_PACK_SHAPE))) {
     throw new Error(`沒有任何 lazy chunk 含數學式字串包的鍵值 ${MATH_I18N_PACK_SHAPE}——math.*.json 的內容沒進包（或鍵改名了，請同步更新 MATH_I18N_MARKER）`);
+  }
+
+  if (entrySource.includes(NOTE_PAGE_I18N_MARKER)) {
+    throw new Error(
+      `entry chunk ${entryName} 含筆記頁字串包的鍵名 ${NOTE_PAGE_I18N_MARKER}——\`@/i18n/note-page-strings\`（或 import 它的筆記頁模組）被首包靜態 import；這些字串只能經 lazy chunk 載入`
+    );
+  }
+  if (!jsNames.some(n => n !== entryName && readFileSync(join(assetsDir, n), 'utf8').includes(NOTE_PAGE_I18N_PACK_SHAPE))) {
+    throw new Error(`沒有任何 lazy chunk 含筆記頁字串包的鍵值 ${NOTE_PAGE_I18N_PACK_SHAPE}——note-page.*.json 的內容沒進包（或鍵改名了，請同步更新 NOTE_PAGE_I18N_MARKER）`);
   }
 
   return { entryName, entryBytes, notePageChunks, mermaidChunks, shikiChunks, adminSectionsChunks, versionsChunks, presentationChunks, trashChunks, selectChunks, folderChunks, shortcutsChunks, tourChunks, managementChunks, bodySearchChunks, commentsChunks, referencesChunks, notificationsChunks, uploadsChunks, avatarEncodeChunks, groupDialogChunks, katexChunks };
