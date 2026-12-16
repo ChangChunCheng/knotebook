@@ -27,6 +27,8 @@
     "myNotes": "My notes",
     "shared": "Shared with me",
     "openDrawer": "Open sidebar",
+    "collapse": "Hide sidebar",
+    "dock": "Show sidebar",
     "openIndex": "Open the index of {{name}}",
     "drawerTitle": "Navigation",
     "searchLabel": "Search notes",

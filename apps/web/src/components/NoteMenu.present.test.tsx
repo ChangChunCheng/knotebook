@@ -47,7 +47,7 @@ function renderWith(element: ReactNode, entry = "/notes/my-note#/old") {
   const setOpen = vi.fn();
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <SidebarDrawerContext.Provider value={{ setOpen }}>
+      <SidebarDrawerContext.Provider value={{ setOpen, dock: () => {} }}>
         <MemoryRouter initialEntries={[{ pathname: entry.split("#")[0], hash: entry.includes("#") ? `#${entry.split("#")[1]}` : "", state: { openEdits: false } }]}>
           <Probe />
           <Routes>

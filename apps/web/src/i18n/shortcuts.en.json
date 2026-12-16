@@ -53,6 +53,10 @@
         "name": "Open settings",
         "desc": "Opens your settings. It does nothing while another dialog or menu is open."
       },
+      "toggleSidebar": {
+        "name": "Hide or show the sidebar",
+        "desc": "On a window 1280 pixels wide or more, folds the sidebar away or brings it back at its saved width. On a narrower window it opens or closes the sidebar over the note."
+      },
       "openShortcuts": {
         "name": "Open this page",
         "desc": "Press it again to close."

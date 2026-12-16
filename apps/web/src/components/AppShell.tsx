@@ -12,11 +12,12 @@ import { expandFolderChain, indexFolders } from "@/components/sidebar/folder-ind
 import { Button } from "@/components/ui/button";
 import { FIELD_ICON_HIT, HEADER_ICON_HIT } from "@/components/ui/hit-area";
 import { TagSearchInput } from "@/components/sidebar/TagSearchInput";
-import { PanelLeft, X } from "@/components/ui/icons";
+import { PanelLeft, PanelLeftClose, X } from "@/components/ui/icons";
 import { toast, toastViewportHostRef } from "@/components/ui/toast";
 import { cardSurface } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-import { OVERLAY_QUERY, isPhone, useIsPhone } from "@/lib/layout-tiers";
+import { OVERLAY_QUERY, isOverlay, isPhone, useIsOverlay, useIsPhone } from "@/lib/layout-tiers";
+import { isSidebarCollapsed, useSidebarCollapsed, writeSidebarCollapsed } from "@/components/sidebar-collapsed";
 import { PhoneBrowseContext, PhoneListContext, isPageRoutePath } from "@/lib/phone-list";
 import { backTarget, clearListIdx, historyIdx, readListIdx, recordListIdx } from "@/lib/phone-nav";
 import { PHONE_PAGE_SCROLL_ATTR, ROOT_FLAGS, useRootFlag } from "@/lib/page-scroll";
@@ -57,7 +58,7 @@ import {
   writeSidebarWidth,
 } from "@/components/sidebar-width";
 import { PaneResizeHandle } from "@/components/PaneResizeHandle";
-import { tourTarget } from "@/lib/tour-targets";
+import { TOUR_TARGET_ATTR, tourTarget } from "@/lib/tour-targets";
 
 const TrashPanel = lazy(() => import("@/components/sidebar/TrashLazy").then((m) => ({ default: m.TrashPanel })));
 
@@ -79,20 +80,28 @@ function TrashPanelFallback() {
 
 
 
+const toggleShortcutLabel = () => (isMacPlatform() ? "⌘\\" : "Ctrl+\\");
+
+/** Below `xl` it opens the drawer; at `xl` it is shown only while the sidebar is collapsed and docks it back. */
 export function SidebarDrawerButton() {
   const { t } = useTranslation();
-  const { setOpen } = useSidebarDrawer();
+  const { setOpen, dock } = useSidebarDrawer();
   const phone = useIsPhone();
+  const overlay = useIsOverlay();
+  const collapsed = useSidebarCollapsed();
   if (phone) return null;
+  const docks = collapsed && !overlay;
+  const label = docks ? t("sidebar.dock") : t("sidebar.openDrawer");
   return (
     <Button
       type="button"
       variant="ghost"
       size="icon"
-      aria-label={t("sidebar.openDrawer")}
+      aria-label={label}
+      title={docks ? `${label} (${toggleShortcutLabel()})` : undefined}
       {...tourTarget("drawerButton")}
-      onClick={() => setOpen(true)}
-      className={cn("h-8 w-8 shrink-0 xl:hidden", HEADER_ICON_HIT)}
+      onClick={() => (docks ? dock() : setOpen(true))}
+      className={cn("h-8 w-8 shrink-0", !collapsed && "xl:hidden", HEADER_ICON_HIT)}
     >
       <PanelLeft aria-hidden="true" className="h-4 w-4" />
     </Button>
@@ -114,6 +123,8 @@ interface SidebarContentProps {
   onSearchOpenChange?: (open: boolean) => void;
   /** Called on a tab change in the phone layout only (not on first mount): phone documents scroll, so a new tab list must start at top. */
   onPhoneTabChange?: () => void;
+  /** Only the static sidebar passes it; the drawer has no collapse button. */
+  onCollapse?: () => void;
 }
 
 /** Both wrappers must provide a `flex flex-col` context or the list `min-h-0 flex-1 overflow-y-auto` loses its constraint. */
@@ -129,6 +140,7 @@ function SidebarContent({
   searchOpen = false,
   onSearchOpenChange,
   onPhoneTabChange,
+  onCollapse,
 }: SidebarContentProps) {
   const { t } = useTranslation();
   // separate `useId` per instance so tab/tabpanel ids do not collide
@@ -185,6 +197,20 @@ function SidebarContent({
             K
           </span>
           <span className="text-sm font-semibold">Knotebook</span>
+          {onCollapse && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={t("sidebar.collapse")}
+              title={`${t("sidebar.collapse")} (${toggleShortcutLabel()})`}
+              onClick={onCollapse}
+              data-sidebar-collapse=""
+              className={cn("ml-auto h-8 w-8 shrink-0", HEADER_ICON_HIT)}
+            >
+              <PanelLeftClose aria-hidden="true" className="h-4 w-4" />
+            </Button>
+          )}
         </div>
       )}
 
@@ -305,7 +331,7 @@ interface AppShellProps {
 }
 
 /**
- * Both the static card and the drawer are in the DOM while the drawer is open (static one `hidden`); jsdom has no CSS, so tests scope with `within(drawer)`.
+ * Both the static card and the drawer are in the DOM while the drawer is open (static one `hidden`), except while the sidebar is collapsed on a non-phone layout: then only the drawer exists. jsdom has no CSS, so tests scope with `within(drawer)`.
  * Search state is owned above the sidebar (App-level `useSidebarQuery`) so Ctrl/Cmd+K can focus across components, `SearchResults` gets the query, and both search boxes show one value.
  * Ctrl/Cmd+K: `preventDefault` only when there is something to do (phone layout, narrow, or the static search box is mounted; on narrow the static box is `display:none`); gives up when any non-drawer `[role="dialog"]` is open (do not fight Radix focus trap; the ⋮ menu is `role="menu"` and still fires, and the menu closes: accepted). Strict `event.key === "k"` because Shift gives "K", which excludes Ctrl+Shift+K (pinned in `AppShell.test.tsx`). Yields when `event.defaultPrevented`: BlockNote create-link binds Ctrl/Cmd+K natively without stopPropagation, so without yielding its popup would never open.
  * Drawer is a direct Radix Dialog (the `ui/dialog.tsx` content hardcodes centring and a top-right X); the focus trap arms only once focus lands in the container (see `onOpenAutoFocus`). Esc in selection mode ends selection first and keeps the drawer open (see `onEscapeKeyDown`).
@@ -334,6 +360,7 @@ export function AppShell({ children, inert }: AppShellProps) {
     prevQueryRef.current = query;
   }, [query]);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const collapsed = useSidebarCollapsed();
   const [sidebarWidth, setSidebarWidth] = useState(readSidebarWidth);
   const handleSidebarWidth = (px: number, commit: boolean) => {
     setSidebarWidth(px);
@@ -400,6 +427,41 @@ export function AppShell({ children, inert }: AppShellProps) {
     }
     window.addEventListener("keydown", handleShortcutsKey);
     return () => window.removeEventListener("keydown", handleShortcutsKey);
+  }, []);
+
+  // Collapsing unmounts the static sidebar and docking hides the header button, so focus that sits on either is moved to its counterpart once the swap has rendered; focus elsewhere (the editor) is left alone.
+  const pendingFocusRef = useRef<"header" | "collapse" | null>(null);
+  const setSidebarCollapsed = (next: boolean): void => {
+    const active = document.activeElement;
+    if (next && active instanceof Node && asideRef.current?.contains(active)) pendingFocusRef.current = "header";
+    else if (!next && active instanceof Element && active.closest(`[${TOUR_TARGET_ATTR}="drawerButton"]`)) pendingFocusRef.current = "collapse";
+    else pendingFocusRef.current = null;
+    writeSidebarCollapsed(next);
+    if (!next) setDrawerOpen(false);
+  };
+  const setSidebarCollapsedRef = useRef(setSidebarCollapsed);
+  setSidebarCollapsedRef.current = setSidebarCollapsed;
+  useEffect(() => {
+    const target = pendingFocusRef.current;
+    pendingFocusRef.current = null;
+    if (target === "header") document.querySelector<HTMLElement>(`[${TOUR_TARGET_ATTR}="drawerButton"]`)?.focus();
+    else if (target === "collapse") asideRef.current?.querySelector<HTMLElement>("[data-sidebar-collapse]")?.focus();
+  }, [collapsed]);
+
+  // Ctrl/Cmd+\: toggles the static sidebar at `xl` and the drawer below it; Shift and Alt are excluded so Ctrl+Shift+\ and AltGr combinations stay free. Gives up while another dialog or menu is open, like Ctrl+/.
+  useEffect(() => {
+    function handleToggleSidebarKey(event: KeyboardEvent): void {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key !== "\\") return;
+      if (event.repeat || event.defaultPrevented || isPhone() || isOverlayOpen()) return;
+      event.preventDefault();
+      if (isOverlay()) {
+        setDrawerOpen((open) => !open);
+      } else {
+        setSidebarCollapsedRef.current(!isSidebarCollapsed());
+      }
+    }
+    window.addEventListener("keydown", handleToggleSidebarKey);
+    return () => window.removeEventListener("keydown", handleToggleSidebarKey);
   }, []);
 
   // Ctrl/Cmd+,: same guards as Ctrl+/ plus `!shift`, but no toggle: with any dialog or menu open (settings, the shortcuts dialog, the presentation layer) it does nothing. Opens via `openSettings`, the same path as the user-menu item. Mac Safari treats ⌘, as native Preferences, so the page may never receive it. The handler reads a ref because navigate/location change every render.
@@ -579,7 +641,7 @@ export function AppShell({ children, inert }: AppShellProps) {
           pendingSearchFocusRef.current = true;
           phoneState.backToList();
         }
-      } else if (window.matchMedia(OVERLAY_QUERY).matches) {
+      } else if (window.matchMedia(OVERLAY_QUERY).matches || isSidebarCollapsed()) {
         event.preventDefault();
         if (!drawerOpenRef.current) {
           openedByShortcutRef.current = true;
@@ -619,10 +681,10 @@ export function AppShell({ children, inert }: AppShellProps) {
 
   // jsdom matchMedia stub addEventListener is a no-op, so the test dispatches change by hand (AppShell.test).
   useEffect(() => {
-    // Close the drawer when the viewport crosses into the wide tier; otherwise the static sidebar and the drawer would show together under a full-screen overlay.
+    // Close the drawer when the viewport crosses into the wide tier; otherwise the static sidebar and the drawer would show together under a full-screen overlay. While collapsed there is no static sidebar to clash with, so a drawer opened by Ctrl+K may stay open past 1280.
     const mql = window.matchMedia(OVERLAY_QUERY);
     const handleChange = (event: MediaQueryListEvent) => {
-      if (!event.matches) setDrawerOpen(false);
+      if (!event.matches && !isSidebarCollapsed()) setDrawerOpen(false);
     };
     mql.addEventListener("change", handleChange);
     return () => mql.removeEventListener("change", handleChange);
@@ -667,6 +729,8 @@ export function AppShell({ children, inert }: AppShellProps) {
     [phoneSearchOpen, fabSlot],
   );
 
+  const drawerContext = useMemo(() => ({ setOpen: setDrawerOpen, dock: () => setSidebarCollapsedRef.current(false) }), []);
+
   const sidebarProps = {
     query,
     onQueryChange: setQuery,
@@ -679,7 +743,7 @@ export function AppShell({ children, inert }: AppShellProps) {
   return (
     // `h-dvh` + `overflow-hidden` lock the viewport (100vh is taller than the visible area when the mobile address bar shows); `min-h-screen` would let long content grow `main` and force document scroll so card `overflow-y-auto` never clips. `min-w-0` on `main` is explicit (no overflow, so the width chain relies on it). Phones invert this: the document scrolls (Safari only collapses its toolbar then, and content scrolls behind the translucent bottom bar), `overflow-x-clip` not `hidden` (hidden would make the vertical axis a scroll container and break sticky headers; clip also prevents horizontal scroll from the slide-in).
     <SidebarQueryContext.Provider value={sidebarQuery}>
-    <SidebarDrawerContext.Provider value={{ setOpen: setDrawerOpen }}>
+    <SidebarDrawerContext.Provider value={drawerContext}>
       <PhoneListContext.Provider value={phoneState}>
       <PhoneBrowseContext.Provider value={browseState}>
       <ShortcutsDialogContext.Provider value={shortcutsApi}>
@@ -694,6 +758,7 @@ export function AppShell({ children, inert }: AppShellProps) {
             )}
           >
             {/* SidebarContent returns a fragment; the Trash action bar finds the Select button of the same instance through this attribute */}
+            {(phone || !collapsed) && (
             <aside
               ref={asideRef}
               onClickCapture={(event) => {
@@ -719,6 +784,7 @@ export function AppShell({ children, inert }: AppShellProps) {
                 searchOpen={searchOpen}
                 onSearchOpenChange={setPhoneSearchOpen}
                 onPhoneTabChange={handlePhoneTabChange}
+                onCollapse={phone ? undefined : () => setSidebarCollapsed(true)}
               />
               {!phone && (
                 <PaneResizeHandle
@@ -734,6 +800,7 @@ export function AppShell({ children, inert }: AppShellProps) {
                 />
               )}
             </aside>
+            )}
 
             <DialogPrimitive.Root open={drawerOpen} onOpenChange={setDrawerOpen}>
               <DialogPrimitive.Portal>
