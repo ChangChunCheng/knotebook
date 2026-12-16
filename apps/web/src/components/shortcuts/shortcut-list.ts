@@ -53,6 +53,7 @@ export const SHORTCUTS: readonly ShortcutEntry[] = [
   { id: "saveVersion", category: "global", keys: [combo("Mod", "S")] },
   { id: "openSettings", category: "global", keys: [combo("Mod", ",")] },
   { id: "openShortcuts", category: "global", keys: [combo("Mod", "/")] },
+  { id: "toggleSidebar", category: "global", keys: [combo("Mod", "\\")] },
   { id: "slashMenu", category: "typing", keys: [typed("/")] },
   { id: "wikilink", category: "typing", keys: [typed("[[")] },
   { id: "markdownLink", category: "typing", keys: [typed("[…](…)")] },

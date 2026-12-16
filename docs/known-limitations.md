@@ -408,6 +408,7 @@ Each section below names one page and lists the bold headings of its entries; fo
 [Keyboard shortcuts](./known-limitations/shortcuts-and-tour.md#keyboard-shortcuts): on the [Keyboard shortcuts and the feature tour](./known-limitations/shortcuts-and-tour.md) page.
 
 - [On a keyboard where `/` needs Shift, Ctrl+/ may not open the Help window while the cursor is in a note.](./known-limitations/shortcuts-and-tour.md#keyboard-shortcuts)
+- [On a keyboard where `\` needs AltGr or Option, Ctrl+\ doesn't hide or show the sidebar.](./known-limitations/shortcuts-and-tour.md#keyboard-shortcuts)
 - [Whether ⌘/ and ⌘, reach Knotebook in Safari, Chrome and Firefox on a Mac hasn't been checked.](./known-limitations/shortcuts-and-tour.md#keyboard-shortcuts)
 
 ## Feature tour

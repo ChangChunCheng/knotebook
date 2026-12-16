@@ -7,7 +7,7 @@ sample note, **What's new** (what the current version added), and the **Keyboard
 ## Opening Help
 
 **Choose Help** in the user menu at the bottom of the sidebar. The window opens on the **Feature tour**
-page. When the sidebar is folded away (windows narrower than 1280 px), open it with the sidebar button first.
+page. When the sidebar is folded away (windows narrower than 1280 px, or hidden with the button at the top right of the sidebar), open it with the sidebar button first.
 
 **On a phone** (a screen narrower than 640 px) the user menu is your avatar (your picture or initial) at the top right of the list: tap it and choose
 **Help**. Help opens on its list of pages, so tap **Feature tour**, then **Start tour**.
@@ -65,7 +65,7 @@ shows "n / N", **Back** and **Next**; the first stop has **Skip feature tour** i
 Three of the sidebar stops (sections, folders and search) are left out while the sidebar's search box has
 text in it, because the sidebar then shows search results instead. The total in "n / N" leaves out the stops dropped this way.
 
-**On narrower screens.** When the sidebar is folded away (640 to 1279 px wide), the sidebar stops point at the sidebar button
+**On narrower screens.** When the sidebar is folded away (640 to 1279 px wide, or hidden on a wider window), the sidebar stops point at the sidebar button
 instead; the sidebar stays closed during the tour. On a phone the list and a note are separate screens, so the tour moves
 between them:
 

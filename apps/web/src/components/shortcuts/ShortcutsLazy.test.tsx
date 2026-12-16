@@ -208,7 +208,7 @@ describe("category switching (left card items + right card content)", () => {
     expect(navButton("General")).toHaveAttribute("aria-current", "true");
     for (const other of NO_AI_EN.slice(1)) expect(navButton(other)).not.toHaveAttribute("aria-current");
     expect(region()).toHaveAccessibleName("General");
-    expect(rowIds()).toEqual(["search", "searchClear", "tagSearch", "saveVersion", "openSettings", "openShortcuts"]);
+    expect(rowIds()).toEqual(["search", "searchClear", "tagSearch", "saveVersion", "openSettings", "openShortcuts", "toggleSidebar"]);
   });
 
   it("clicking \"Markdown shortcuts\": aria-current moves, the region name changes, the right card keeps only that category's entries", async () => {
