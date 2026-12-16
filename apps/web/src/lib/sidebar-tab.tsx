@@ -12,6 +12,7 @@ import {
 import { clearSearchMark } from "@/hooks/search-mark";
 import { OVERLAY_QUERY, isPhone } from "@/lib/layout-tiers";
 import { PhoneListContext } from "@/lib/phone-list";
+import { isSidebarCollapsed } from "@/components/sidebar-collapsed";
 import { SidebarDrawerContext } from "@/lib/sidebar-drawer";
 import { EMPTY_SELECTION, reduceSelection, type SelectionOp, type SidebarSelection } from "@/lib/sidebar-selection";
 
@@ -109,7 +110,7 @@ export function SidebarTabProvider({
     }
     if (options?.reveal === false) return;
     if (isPhone()) phoneListRef.current?.backToList();
-    else if (window.matchMedia(OVERLAY_QUERY).matches) drawerRef.current?.setOpen(true);
+    else if (window.matchMedia(OVERLAY_QUERY).matches || isSidebarCollapsed()) drawerRef.current?.setOpen(true);
   }, []);
 
   const endSelectionIfActive = useCallback(() => {

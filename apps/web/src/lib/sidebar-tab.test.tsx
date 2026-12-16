@@ -221,7 +221,7 @@ describe("actions are stable", () => {
 });
 
 function withDrawer(spy: (open: boolean) => void, children: ReactNode) {
-  return <SidebarDrawerContext.Provider value={{ setOpen: spy }}>{children}</SidebarDrawerContext.Provider>;
+  return <SidebarDrawerContext.Provider value={{ setOpen: spy, dock: () => {} }}>{children}</SidebarDrawerContext.Provider>;
 }
 
 describe("showTab opens the drawer on a narrow screen", () => {
