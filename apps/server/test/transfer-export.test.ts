@@ -237,9 +237,14 @@ describe("413, bucket", () => {
   }, 120_000);
 
   it("transferExport limit 1 -> second request 429 + Retry-After >= 1 + message gives minutes (window just opened: 60 minutes)", async () => {
-    const ctx = await buildCollabTestApp({ limiters: { transferExport: new FixedWindowLimiter({ limit: 1, windowMs: 3_600_000 }) } });
+    const ends: ExportOutcome[] = [];
+    const ctx = await buildCollabTestApp({
+      transferTestHooks: { onExportEnd: o => void ends.push(o) },
+      limiters: { transferExport: new FixedWindowLimiter({ limit: 1, windowMs: 3_600_000 }) },
+    });
     const { b } = await userWithBulk(ctx);
     expect((await exportRaw(ctx.baseUrl, b.token)).status).toBe(200);
+    await vi.waitFor(() => expect(ends).toEqual(["done"]));
     const r = await exportRaw(ctx.baseUrl, b.token);
     expect(r.status).toBe(429);
     expect(String(r.headers["retry-after"])).toMatch(/^[1-9]\d*$/);
