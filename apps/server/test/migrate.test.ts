@@ -10,12 +10,12 @@ import { createDb } from "../src/db/index.js";
 import { Pool } from "pg";
 import { PgDialect, getTableConfig, unionAll } from "drizzle-orm/pg-core";
 import { visibleNoteBranches } from "../src/notes/list-query.js";
-import { apiTokens, authProviders, folders, groupMembers, groupRoles, groups, noteAiEdits, noteFavorites, noteKnowledge, noteKnowledgeState, notePlacements, noteRedirects, notes, oauthClients, oauthCodes, noteSearchSections, noteSearchState, noteLinkConversion, noteReferenceEvents, noteReferences, noteTags, noteVersions, handleRenames, oauthRequests, oneTimeLinks, sessions, siteLimitChanges, siteLimits, siteSettings, storagePlans, tags, transferBases, transferCreates, transferTokens, userAvatars, userIdentities, users } from "../src/db/schema.js";
+import { agentNotificationReads, apiTokens, authProviders, folders, groupMembers, groupRoles, groups, noteAiEdits, noteFavorites, noteKnowledge, noteKnowledgeState, notePlacements, noteRedirects, notes, oauthClients, oauthCodes, noteSearchSections, noteSearchState, noteLinkConversion, noteReferenceEvents, noteReferences, noteTags, noteVersions, notifications, handleRenames, oauthRequests, oneTimeLinks, sessions, siteLimitChanges, siteLimits, siteSettings, storagePlans, tags, transferBases, transferCreates, transferTokens, userAvatars, userIdentities, users } from "../src/db/schema.js";
 
 const drizzleDirForTest = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../drizzle");
 
 /** Drizzle's serialization of `schema.ts`; the declaration-drift guard compares against the latest snapshot (update the file name with each new migration). */
-const SNAPSHOT_FILE = "meta/0059_snapshot.json";
+const SNAPSHOT_FILE = "meta/0060_snapshot.json";
 const snapshotLatest = JSON.parse(readFileSync(path.join(drizzleDirForTest, SNAPSHOT_FILE), "utf8")) as {
   tables: Record<string, {
     checkConstraints?: Record<string, { name: string; value: string }>;
@@ -32,7 +32,7 @@ describe("runMigrations", () => {
     await runMigrations(db); // freshDb already ran it once; this is the second run
     const r = await pool.query(`select table_name from information_schema.tables where table_schema='public'`);
     const tableNames = r.rows.map(x => x.table_name);
-    for (const t of ["users", "instance_setup", "notes", "note_states", "note_state_backups", "note_shares", "note_links", "uploads", "ai_providers", "ai_models", "ai_actions", "handles", "api_tokens", "oauth_clients", "oauth_requests", "oauth_codes", "note_ai_edits", "groups", "group_members", "group_roles", "note_redirects", "auth_providers", "user_identities", "site_settings", "note_search_sections", "note_search_state", "transfer_tokens", "storage_plans", "note_versions", "note_link_conversion", "handle_renames", "one_time_links", "folders", "note_placements", "transfer_bases", "transfer_creates", "sessions", "site_limits", "site_limit_changes", "note_favorites", "user_avatars", "tags", "note_tags", "note_knowledge", "note_knowledge_state", "knowledge_field_defs", "knowledge_field_overrides", "note_comments", "note_comment_mentions", "comment_notified", "notifications", "notification_seen", "note_comment_reads", "push_subscriptions", "push_vapid_keys", "space_items", "note_references", "note_reference_events"])
+    for (const t of ["users", "instance_setup", "notes", "note_states", "note_state_backups", "note_shares", "note_links", "uploads", "ai_providers", "ai_models", "ai_actions", "handles", "api_tokens", "oauth_clients", "oauth_requests", "oauth_codes", "note_ai_edits", "groups", "group_members", "group_roles", "note_redirects", "auth_providers", "user_identities", "site_settings", "note_search_sections", "note_search_state", "transfer_tokens", "storage_plans", "note_versions", "note_link_conversion", "handle_renames", "one_time_links", "folders", "note_placements", "transfer_bases", "transfer_creates", "sessions", "site_limits", "site_limit_changes", "note_favorites", "user_avatars", "tags", "note_tags", "note_knowledge", "note_knowledge_state", "knowledge_field_defs", "knowledge_field_overrides", "note_comments", "note_comment_mentions", "comment_notified", "notifications", "notification_seen", "note_comment_reads", "push_subscriptions", "push_vapid_keys", "space_items", "note_references", "note_reference_events", "agent_notification_reads"])
       expect(tableNames).toContain(t);
   });
 
@@ -5053,6 +5053,67 @@ describe("0059_ai-edit-revert-of-index", () => {
     await pool.query(`insert into note_ai_edits (note_id, user_id, op, revert_of) values ($1, $2, 'revert', $3)`, [note, alice, first!.id]);
     await pool.query(`analyze note_ai_edits`);
     const plan = (await pool.query(`explain (costs off) select id from note_ai_edits where revert_of = $1`, [first!.id])).rows.map((r: Record<string, string>) => r["QUERY PLAN"]).join("\n");
+    expect(plan).toContain(NAME);
+  });
+});
+
+describe("0060_agent-notification-reads", () => {
+  const TAG = "0060_agent-notification-reads";
+  const PREV_TAG = "0059_ai-edit-revert-of-index";
+  const NAME = "notifications_agent_idx";
+
+  const seed = async (pool: Pool) => {
+    const alice = (await pool.query(`insert into users (email, display_name) values ($1, 'A') returning id`, [`alice-anr-${randomUUID()}@example.com`])).rows[0].id as string;
+    const bob = (await pool.query(`insert into users (email, display_name) values ($1, 'B') returning id`, [`bob-anr-${randomUUID()}@example.com`])).rows[0].id as string;
+    const note = (await pool.query(`insert into notes (owner_id) values ($1) returning id`, [alice])).rows[0].id as string;
+    const comment = (await pool.query(`insert into note_comments (note_id, author_id, body) values ($1, $2, 'hi') returning id`, [note, alice])).rows[0].id as string;
+    return { alice, bob, note, comment };
+  };
+
+  it("existing notifications are kept", async () => {
+    const { pool, db } = await freshEmptyDb();
+    await applyMigrationsThrough(pool, idxOfTag(PREV_TAG));
+    const { alice, bob, note, comment } = await seed(pool);
+    await pool.query(`insert into notifications (user_id, agent_label, kind, note_id, comment_id, actor_id) values ($1, 'claude', 'mention', $2, $3, $4), ($1, null, 'mention', $2, $3, $4)`, [bob, note, comment, alice]);
+    await runMigrations(db);
+    expect(idxOfTag(TAG)).toBe(idxOfTag(PREV_TAG) + 1);
+    expect((await pool.query(`select agent_label from notifications order by agent_label nulls last`)).rows).toEqual([{ agent_label: "claude" }, { agent_label: null }]);
+    expect((await pool.query(`select count(*)::int as n from agent_notification_reads`)).rows[0].n).toBe(0);
+  });
+
+  it("schema.ts, the snapshot and the DB agree on the partial index, and the read points go with their person", async () => {
+    const { pool } = await freshDb();
+    const cfg = getTableConfig(notifications);
+    const snap = snapshotLatest.tables["public.notifications"]!.indexes!;
+    const idx = cfg.indexes.find(i => i.config.name === NAME);
+    expect(idx).toBeDefined();
+    expect(idx!.config.columns.map(c => (c as { name?: string }).name)).toEqual(["user_id", "agent_label", "created_at", "id"]);
+    expect(snap[NAME]?.isUnique).toBe(false);
+    expect(pgDialect.sqlToQuery(idx!.config.where!).sql).toBe(snap[NAME]!.where);
+    const { rows } = await pool.query(`select indexdef from pg_indexes where tablename = 'notifications' and indexname = $1`, [NAME]);
+    expect(rows[0]?.indexdef).toBe(`CREATE INDEX ${NAME} ON public.notifications USING btree (user_id, agent_label, created_at, id) WHERE (agent_label IS NOT NULL)`);
+    expect(snapshotLatest.tables["public.agent_notification_reads"]!.foreignKeys!["agent_notification_reads_user_id_users_id_fk"]!.onDelete).toBe("cascade");
+    expect(getTableConfig(agentNotificationReads).foreignKeys[0]!.onDelete).toBe("cascade");
+
+    const { alice, bob, note, comment } = await seed(pool);
+    const id = (await pool.query(`insert into notifications (user_id, agent_label, kind, note_id, comment_id, actor_id) values ($1, 'claude', 'mention', $2, $3, $4) returning id`, [bob, note, comment, alice])).rows[0].id as string;
+    await pool.query(`insert into agent_notification_reads (user_id, agent_label, read_ts, read_id) values ($1, 'claude', now(), $2)`, [bob, id]);
+    await pool.query(`delete from users where id = $1`, [bob]);
+    expect((await pool.query(`select count(*)::int as n from agent_notification_reads`)).rows[0].n).toBe(0);
+  });
+
+  it("the unread count's scan can use it", async () => {
+    const { pool } = await freshDb();
+    const { alice, bob, note, comment } = await seed(pool);
+    await pool.query(
+      `insert into notifications (user_id, agent_label, kind, note_id, comment_id, actor_id) select $1, case when g <= 20 then 'claude' else null end, 'mention', $2, $3, $4 from generate_series(1, 5000) g`,
+      [bob, note, comment, alice],
+    );
+    await pool.query(`analyze notifications`);
+    const plan = (await pool.query(
+      `explain (costs off) select 1 from notifications where user_id = $1 and agent_label = 'claude' and kind in ('mention', 'reply') and (created_at, id) > ('-infinity'::timestamptz, '00000000-0000-0000-0000-000000000000'::uuid) limit 21`,
+      [bob],
+    )).rows.map((r: Record<string, string>) => r["QUERY PLAN"]).join("\n");
     expect(plan).toContain(NAME);
   });
 });
