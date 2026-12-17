@@ -14,7 +14,7 @@ import { seedTokenForUser } from "./editing-helpers.js";
 import { seedNote, seedUser } from "./group-helpers.js";
 import { seedFolder, seedManyNotesInFolder, setNoteFolder } from "./folder-helpers.js";
 import { readTarGz } from "./tar-read.js";
-import { exportRaw, gate, issueBulkDirect, seedMd } from "./bulk-transfer-helpers.js";
+import { exportRaw, exportRawWhenFree, gate, issueBulkDirect, seedMd } from "./bulk-transfer-helpers.js";
 
 type Ctx = Awaited<ReturnType<typeof buildCollabTestApp>>;
 
@@ -190,7 +190,7 @@ describe("export queue", () => {
     const f = await seedFolder(ctx.db, { personal: A.u.id }, { name: "many" });
     await seedManyNotesInFolder(ctx.db.$client, { ownerId: A.u.id }, f.id, 100);
     await setLimits(ctx, { exportMaxNotes: 100 });
-    const r = await exportRaw(ctx.baseUrl, await tokenFor(ctx, A.u.id));
+    const r = await exportRawWhenFree(ctx.baseUrl, await tokenFor(ctx, A.u.id));
     expect(r.status).toBe(413);
     expect(JSON.parse(r.body.toString("utf8")).error.message).toBe(tooManyNotesMessage(100));
   });

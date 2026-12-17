@@ -22,7 +22,7 @@ import type { FixedWindowLimiter } from "../http/rate-limit.js";
 import { TxAbort } from "../http/tx-abort.js";
 import { noNul } from "../notes/schemas.js";
 import { resolveNoteAccess, UUID_RE } from "../notes/service.js";
-import { canDeleteSpaceItem, canReadSpaceItem, canReadSpaceItemViaNote, libraryAccess, loadSpaceItem, type ItemReadResult } from "../references/access.js";
+import { canDeleteSpaceItem, canReadReferencedSpaceItem, canReadSpaceItem, libraryAccess, loadSpaceItem, type ItemReadResult } from "../references/access.js";
 import { parseLinkInput } from "../references/link-input.js";
 import {
   INVALID_CURSOR_MESSAGE,
@@ -296,7 +296,7 @@ export function spaceItemsRoutes(deps: SpaceItemsRouteDeps) {
       if (transfer !== undefined) {
         if (!tokenFileQuerySchema.safeParse(request.query ?? {}).success) return sendError(reply, 400, "invalid_body", INVALID_QUERY);
         // Not canReadSpaceItem: library membership must not keep a token working once its note stops referencing the file.
-        access = await canReadSpaceItemViaNote(deps.db, userId, item.id, transfer.noteId);
+        access = await canReadReferencedSpaceItem(deps.db, userId, item.id, transfer.noteId);
       } else {
         const query = fileQuerySchema.safeParse(request.query ?? {});
         if (!query.success) return sendError(reply, 400, "invalid_body", INVALID_QUERY);
