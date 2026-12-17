@@ -176,6 +176,7 @@ async function main(): Promise<void> {
       startVersionJobs: true,
       startTrashPurge: true,
       startNotificationPurge: true,
+      startOrphanSweep: true,
       ...(config.testHooks ? { versionAutoScanIntervalMs: 1000 } : {}),
     },
     { webDist }

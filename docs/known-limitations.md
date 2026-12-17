@@ -429,7 +429,7 @@ Each section below names one page and lists the bold headings of its entries; fo
 - [A media URL that fails the safety check shows up as a broken image, with no explanation.](./known-limitations/uploads.md)
 - [Pasting a right-click-copied image is blocked.](./known-limitations/uploads.md)
 - [Closing the References panel stops uploads still running from it.](./known-limitations/uploads.md)
-- [Uploaded file cleanup is not automatic.](./known-limitations/uploads.md)
+- [A file with no database record is removed only after a day, and never when the sweep suspects the wrong database.](./known-limitations/uploads.md)
 - [An image block copied and pasted into another note still points at the note it was originally uploaded to, not the note displaying it.](./known-limitations/uploads.md)
 - [Storage quotas count attachments, library files and profile pictures, per space.](./known-limitations/uploads.md)
 - [Removing an image from a note doesn't free its space.](./known-limitations/uploads.md)

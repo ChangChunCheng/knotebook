@@ -89,6 +89,7 @@ import { NoteWriteService } from "./notes/editing/write-service.js";
 import type { ShownLinkTexts } from "./notes/editing/shown-link-texts.js";
 import { createLinkConversion, errorSummary, NOOP_LINK_CONVERSION, type LinkConversion } from "./notes/link-conversion.js";
 import { NOTIFICATION_PURGE_FIRST_DELAY_MS, NOTIFICATION_PURGE_INTERVAL_MS, createNotificationPurger } from "./notifications/retention.js";
+import { ORPHAN_SWEEP_FIRST_DELAY_MS, ORPHAN_SWEEP_INTERVAL_MS, createOrphanSweeper } from "./uploads/orphan-sweep.js";
 import { TRASH_PURGE_FIRST_DELAY_MS, TRASH_PURGE_INTERVAL_MS, createTrashPurger } from "./trash/purge.js";
 import type { NoteCreateHooks } from "./notes/create.js";
 import type { GroupTestHook } from "./groups/test-hook.js";
@@ -178,6 +179,9 @@ export interface AppDeps {
   trashPurgeFirstDelayMs?: number;
   trashPurgeIntervalMs?: number;
   startNotificationPurge?: boolean;
+  startOrphanSweep?: boolean;
+  orphanSweepFirstDelayMs?: number;
+  orphanSweepIntervalMs?: number;
   notificationPurgeFirstDelayMs?: number;
   notificationPurgeIntervalMs?: number;
   /** Delay before re-verifying the older session's collab connections after the same account signs in again. */
@@ -486,6 +490,22 @@ export function buildApp(deps: AppDeps, options: BuildAppOptions = {}): FastifyI
       clearTimeout(first);
       clearInterval(every);
       await Promise.race([purger.stop(), new Promise<void>(resolve => setTimeout(resolve, SCAN_STOP_GRACE_MS).unref())]);
+    });
+  }
+
+  if (deps.startOrphanSweep) {
+    const sweeper = createOrphanSweeper({ db: deps.db, log: app.log, uploadsDir: deps.uploadsDir });
+    const run = (): void => {
+      void sweeper.runOnce().catch(err => app.log.warn({ err: errorSummary(err) }, "Orphan file sweep background job failed"));
+    };
+    const first = setTimeout(run, deps.orphanSweepFirstDelayMs ?? ORPHAN_SWEEP_FIRST_DELAY_MS);
+    first.unref();
+    const every = setInterval(run, deps.orphanSweepIntervalMs ?? ORPHAN_SWEEP_INTERVAL_MS);
+    every.unref();
+    app.addHook("onClose", async () => {
+      clearTimeout(first);
+      clearInterval(every);
+      await Promise.race([sweeper.stop(), new Promise<void>(resolve => setTimeout(resolve, SCAN_STOP_GRACE_MS).unref())]);
     });
   }
 
