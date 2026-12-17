@@ -1306,7 +1306,21 @@ export const notifications = pgTable(
     // One per upload; also serves the cascade from uploads.
     uniqueIndex("notifications_upload_uq").on(t.uploadId).where(sql`${t.uploadId} is not null`),
     index("notifications_created_idx").on(t.createdAt),
+    // Backs the unread count added to every MCP tool result of an agent's credential, and its list_notifications scan.
+    index("notifications_agent_idx").on(t.userId, t.agentLabel, t.createdAt, t.id).where(sql`${t.agentLabel} is not null`),
   ],
+);
+
+/** How far `list_notifications` has listed for one of a person's agent names: the cursor of the furthest notification it returned. */
+export const agentNotificationReads = pgTable(
+  "agent_notification_reads",
+  {
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    agentLabel: text("agent_label").notNull(),
+    readTs: timestamp("read_ts", { withTimezone: true }).notNull(),
+    readId: uuid("read_id").notNull(),
+  },
+  t => [primaryKey({ columns: [t.userId, t.agentLabel] })],
 );
 
 export const notificationSeen = pgTable("notification_seen", {

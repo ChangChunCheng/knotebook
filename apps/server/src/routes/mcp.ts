@@ -117,7 +117,7 @@ export function mcpRoutes(deps: McpRouteDeps) {
       const filesTool = hasOpenNotesAsFiles({ authKind, collab: deps.collab, editing: deps.editing });
       const server = new McpServer(
         { name: MCP_SERVER_NAME, version: MCP_SERVER_VERSION },
-        { instructions: mcpInstructions(canWrite, filesTool, hasCollabReadTools(deps)) }
+        { instructions: mcpInstructions(canWrite, filesTool, hasCollabReadTools(deps), authKind === "token") }
       );
       // Identity is bound into the tool closures (tools never read request); registerCapabilities must come after tool registration.
       registerMcpTools(server, {
