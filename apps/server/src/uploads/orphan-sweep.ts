@@ -7,13 +7,11 @@ import { spaceItems, uploads, userAvatars } from "../db/schema.js";
 
 export const ORPHAN_SWEEP_INTERVAL_MS = 6 * 60 * 60_000;
 export const ORPHAN_SWEEP_FIRST_DELAY_MS = 10 * 60_000;
-/** Skips files an upload is still writing or whose row is not committed yet; anything older is safe to judge. */
+/** Skips files an upload is still writing or whose row is not committed yet; anything older is safe to judge. Age is the later of mtime and ctime: a copy or rename keeps the source's mtime on Windows and macOS but always sets ctime. */
 export const ORPHAN_SWEEP_GRACE_MS = 24 * 60 * 60_000;
 export const ORPHAN_SWEEP_BATCH = 500;
 /** More than half of the stored files without a record points at the wrong database (or a restored old backup), not at leftovers. */
 export const ORPHAN_SWEEP_MAX_RATIO = 0.5;
-/** Below this many orphans the ratio guard is off: a small instance with a few files can legitimately be mostly orphans. */
-export const ORPHAN_SWEEP_RATIO_MIN_ORPHANS = 10;
 
 /** Every stored file (attachment, library file, avatar original) is named by its row's id; anything else in the folder is not ours to delete. */
 const STORED_NAME = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -35,7 +33,7 @@ export interface OrphanSweepResult {
   failed: number;
   bytesFreed: number;
   /** Set when the run deleted nothing on purpose. */
-  skipped?: "no_records" | "high_orphan_ratio" | "error";
+  skipped?: "no_records" | "high_orphan_ratio";
 }
 
 export interface OrphanSweeper {
@@ -46,7 +44,8 @@ export interface OrphanSweeper {
 interface StoredFile {
   name: string;
   size: number;
-  mtimeMs: number;
+  /** The later of mtime and ctime. */
+  changedMs: number;
 }
 
 export function createOrphanSweeper(deps: OrphanSweeperDeps): OrphanSweeper {
@@ -66,7 +65,7 @@ export function createOrphanSweeper(deps: OrphanSweeperDeps): OrphanSweeper {
       try {
         const st = await lstat(path.join(deps.uploadsDir, entry.name));
         if (!st.isFile()) continue;
-        batch.push({ name: entry.name, size: st.size, mtimeMs: st.mtimeMs });
+        batch.push({ name: entry.name, size: st.size, changedMs: Math.max(st.mtimeMs, st.ctimeMs) });
       } catch {
         // Removed since the listing (a normal delete or another instance).
         continue;
@@ -90,7 +89,7 @@ export function createOrphanSweeper(deps: OrphanSweeperDeps): OrphanSweeper {
 
   async function orphansIn(batch: readonly StoredFile[]): Promise<StoredFile[]> {
     const t = now();
-    const old = batch.filter(f => t - f.mtimeMs >= graceMs);
+    const old = batch.filter(f => t - f.changedMs >= graceMs);
     if (old.length === 0) return [];
     const known = await recordedIds(old.map(f => f.name));
     return old.filter(f => !known.has(f.name));
@@ -119,7 +118,7 @@ export function createOrphanSweeper(deps: OrphanSweeperDeps): OrphanSweeper {
       deps.log.warn({ scanned: result.scanned, orphans: result.orphans }, "Orphan file sweep: no upload, library file or avatar records found, deleting nothing (is the server pointed at the wrong database?)");
       return { ...result, skipped: "no_records" };
     }
-    if (result.orphans >= ORPHAN_SWEEP_RATIO_MIN_ORPHANS && result.orphans / result.scanned > ORPHAN_SWEEP_MAX_RATIO) {
+    if (result.orphans / result.scanned > ORPHAN_SWEEP_MAX_RATIO) {
       deps.log.warn({ scanned: result.scanned, orphans: result.orphans }, "Orphan file sweep: an unusually high share of files has no record, deleting nothing (is the server pointed at the wrong database?)");
       return { ...result, skipped: "high_orphan_ratio" };
     }

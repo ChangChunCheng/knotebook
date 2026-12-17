@@ -5,7 +5,6 @@ import {
   ORPHAN_SWEEP_GRACE_MS,
   ORPHAN_SWEEP_INTERVAL_MS,
   ORPHAN_SWEEP_MAX_RATIO,
-  ORPHAN_SWEEP_RATIO_MIN_ORPHANS,
 } from "../../src/uploads/orphan-sweep.js";
 
 describe("orphan file sweep constants", () => {
@@ -15,8 +14,7 @@ describe("orphan file sweep constants", () => {
     expect(ORPHAN_SWEEP_GRACE_MS).toBe(24 * 60 * 60 * 1000);
   });
 
-  it("pins the safety guard: more than half and at least 10 orphans", () => {
+  it("pins the safety guard: more than half", () => {
     expect(ORPHAN_SWEEP_MAX_RATIO).toBe(0.5);
-    expect(ORPHAN_SWEEP_RATIO_MIN_ORPHANS).toBe(10);
   });
 });
