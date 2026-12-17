@@ -256,7 +256,8 @@ export function exportRaw(baseUrl: string, token: string, path = "/api/transfer/
 export async function exportRawWhenFree(baseUrl: string, token: string, path = "/api/transfer/export"): Promise<RawResponse> {
   for (let attempt = 0; ; attempt++) {
     const r = await exportRaw(baseUrl, token, path);
-    if (r.status !== 429 || !r.body.toString("utf8").includes(EXPORT_USER_BUSY_MESSAGE) || attempt >= 100) return r;
+    if (r.status !== 429 || !r.body.toString("utf8").includes(EXPORT_USER_BUSY_MESSAGE)) return r;
+    if (attempt >= 100) throw new Error(`exportRawWhenFree: still user_busy after ${attempt + 1} attempts; the previous export's slot was not returned`);
     await new Promise(resolve => setTimeout(resolve, 50));
   }
 }
